@@ -3,19 +3,26 @@
  * Calendar selection should make the daily employee ledger immediate and calm.
  */
 
-import { AlertTriangle, CalendarDays, Check, Clock3, Plus, UsersRound, X } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, CalendarClock, CalendarDays, Check, Clock3, Plus, ShieldAlert, UserRoundPlus, UsersRound, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Calendar } from "@/components/ui/calendar";
 import { DataTable, type DataColumn } from "@/components/DataTable";
 import { SectionHeader } from "@/components/SectionHeader";
 import { StatusPill } from "@/components/StatusPill";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { attendanceEntries, employees, leaveApplications, type AttendanceEntry, type LeaveApplication } from "@/data/dashboard";
 import { getDailyAttendanceLogs, hasAttendanceActivity, summarizeDailyAttendance, type AttendanceDayStatus, type DailyAttendanceLog } from "@/lib/attendance-calendar";
+import { getAssignment, getShiftAssignmentSummary, getShiftCoverage, initialShiftAssignments, shiftTemplates, shiftWeekdays, upsertShiftAssignment, type ShiftAssignment, type ShiftAssignmentState, type ShiftTemplate } from "@/lib/shift-management";
 
 type AttendanceTab = "Daily Log" | "Attendance Log" | "Shift Management" | "Shift Roster" | "Leave Management" | "Shift Protocols";
 const tabs: AttendanceTab[] = ["Daily Log", "Attendance Log", "Shift Management", "Shift Roster", "Leave Management", "Shift Protocols"];
 const initialCalendarDate = new Date(2026, 5, 18);
+
+function getInitialAttendanceTab(): AttendanceTab {
+  if (typeof window === "undefined") return "Attendance Log";
+  return new URLSearchParams(window.location.search).get("tab") === "shift-management" ? "Shift Management" : "Attendance Log";
+}
 
 const attendanceStatusClass: Record<AttendanceDayStatus, string> = {
   Present: "bg-mint text-[#50715E]",
@@ -31,7 +38,7 @@ function formatSelectedDate(date: Date) {
 }
 
 export function AttendanceManagement() {
-  const [activeTab, setActiveTab] = useState<AttendanceTab>("Attendance Log");
+  const [activeTab, setActiveTab] = useState<AttendanceTab>(getInitialAttendanceTab);
   const [query, setQuery] = useState("");
   const [selectedDate, setSelectedDate] = useState<Date>(initialCalendarDate);
   const [calendarMonth, setCalendarMonth] = useState<Date>(initialCalendarDate);
@@ -54,9 +61,18 @@ export function AttendanceManagement() {
     { id: "actions", label: "Action", align: "right", render: (row) => leaveState[row.id] === "Pending" ? <div className="flex justify-end gap-1.5"><button type="button" onClick={(event) => { event.stopPropagation(); setLeaveState((current) => ({ ...current, [row.id]: "Approved" })); toast.success(`${row.name}'s leave was approved.`); }} className="inline-flex items-center gap-1 rounded-lg bg-mint px-2.5 py-1.5 text-[10px] font-semibold text-[#50715E]"><Check className="h-3 w-3" /> Approve</button><button type="button" onClick={(event) => { event.stopPropagation(); setLeaveState((current) => ({ ...current, [row.id]: "Rejected" })); toast.info(`${row.name}'s leave was rejected.`); }} className="rounded-lg border border-line px-2.5 py-1.5 text-[10px] text-ink/48"><X className="h-3 w-3" /></button></div> : <span className="font-mono text-[10px] text-ink/30">Recorded</span> },
   ];
 
+  const selectTab = (tab: AttendanceTab) => {
+    setActiveTab(tab);
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (tab === "Shift Management") url.searchParams.set("tab", "shift-management");
+    else url.searchParams.delete("tab");
+    window.history.replaceState({}, "", url);
+  };
+
   return <section className="space-y-7"><SectionHeader eyebrow="Attendance log / management" title="Presence & leave" description="Move between date-led attendance records, daily logs, shift controls, roster planning, leave approvals, and protocol templates." action={<button type="button" onClick={() => toast.info("New attendance event form is ready for API wiring.")} className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[11px] font-semibold text-white transition hover:bg-[#273B50]"><Plus className="h-3.5 w-3.5" /> New record</button>} />
-    <div className="-mx-1 flex gap-1 overflow-x-auto pb-1">{tabs.map((tab) => <button key={tab} type="button" onClick={() => setActiveTab(tab)} className={`whitespace-nowrap rounded-xl px-3 py-2 text-[10px] font-semibold transition ${activeTab === tab ? "bg-ink text-white" : "text-ink/45 hover:bg-white hover:text-ink"}`}>{tab}</button>)}</div>
-    {activeTab === "Attendance Log" ? <AttendanceCalendarLog selectedDate={selectedDate} calendarMonth={calendarMonth} onDateSelect={setSelectedDate} onMonthChange={setCalendarMonth} /> : activeTab === "Daily Log" ? <DailyLogPanel query={query} onQueryChange={setQuery} rows={filteredAttendance} columns={dailyColumns} /> : activeTab === "Leave Management" ? <div className="space-y-4"><div><h2 className="font-display text-[17px] font-semibold tracking-[-0.045em]">Leave applications dashboard</h2><p className="mt-1 text-[11px] text-ink/42">Review remaining allowance, leave type, schedule, and approval state.</p></div><DataTable rows={leaveApplications} columns={leaveColumns} getRowId={(row) => row.id} pageSize={5} emptyLabel="No leave applications are waiting." /></div> : <OperationalPlaceholder tab={activeTab} />}
+    <div className="-mx-1 flex gap-1 overflow-x-auto pb-1">{tabs.map((tab) => <button key={tab} type="button" onClick={() => selectTab(tab)} className={`whitespace-nowrap rounded-xl px-3 py-2 text-[10px] font-semibold transition ${activeTab === tab ? "bg-ink text-white" : "text-ink/45 hover:bg-white hover:text-ink"}`}>{tab}</button>)}</div>
+    {activeTab === "Attendance Log" ? <AttendanceCalendarLog selectedDate={selectedDate} calendarMonth={calendarMonth} onDateSelect={setSelectedDate} onMonthChange={setCalendarMonth} /> : activeTab === "Daily Log" ? <DailyLogPanel query={query} onQueryChange={setQuery} rows={filteredAttendance} columns={dailyColumns} /> : activeTab === "Shift Management" ? <ShiftManagementPanel /> : activeTab === "Leave Management" ? <div className="space-y-4"><div><h2 className="font-display text-[17px] font-semibold tracking-[-0.045em]">Leave applications dashboard</h2><p className="mt-1 text-[11px] text-ink/42">Review remaining allowance, leave type, schedule, and approval state.</p></div><DataTable rows={leaveApplications} columns={leaveColumns} getRowId={(row) => row.id} pageSize={5} emptyLabel="No leave applications are waiting." /></div> : <OperationalPlaceholder tab={activeTab} />}
   </section>;
 }
 
@@ -85,6 +101,65 @@ function AttendanceCalendarLog({ selectedDate, calendarMonth, onDateSelect, onMo
 function AttendanceStat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) { return <div className="rounded-xl border border-white/10 bg-white/[0.05] px-3 py-3"><p className="font-mono text-[9px] uppercase tracking-[0.12em] text-white/42">{label}</p><p className={`mt-2 font-display text-[22px] font-semibold tracking-[-0.05em] ${accent ? "text-persimmon" : "text-white"}`}>{value}</p></div>; }
 
 function MetricCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) { return <div className="rounded-2xl border border-line bg-white p-5 shadow-card">{icon}<p className="mt-5 font-mono text-[9px] uppercase tracking-[0.14em] text-ink/35">{label}</p><p className="mt-2 font-display text-[28px] font-semibold tracking-[-0.06em]">{value}</p></div>; }
+
+type ShiftAssignmentDraft = {
+  employeeId: string;
+  date: string;
+  shiftId: string;
+  state: ShiftAssignmentState;
+  note: string;
+};
+
+const shiftToneClasses: Record<ShiftTemplate["tone"], string> = {
+  ink: "border-ink/10 bg-ink text-white hover:bg-[#263B50]",
+  mint: "border-[#C6DFC5] bg-mint text-[#50715E] hover:bg-[#CDE3CA]",
+  butter: "border-[#E1CF9B] bg-butter text-[#806A2E] hover:bg-[#EBDDAF]",
+  coral: "border-persimmon/20 bg-[#FCE8E4] text-persimmon hover:bg-[#F9DDD8]",
+};
+
+const shiftSelectClass = "mt-2 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-[11px] text-ink outline-none transition focus:border-ink/30";
+
+function ShiftManagementPanel() {
+  const [assignments, setAssignments] = useState<ShiftAssignment[]>(initialShiftAssignments);
+  const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [draft, setDraft] = useState<ShiftAssignmentDraft>({ employeeId: employees[0].id, date: "2026-06-18", shiftId: "shift-flex", state: "Scheduled", note: "" });
+  const summary = useMemo(() => getShiftAssignmentSummary(assignments, employees), [assignments]);
+  const coverage = useMemo(() => getShiftCoverage(assignments), [assignments]);
+  const gaps = coverage.filter((item) => item.status === "Gap");
+  const watchList = coverage.filter((item) => item.status === "Watch");
+
+  const openEditor = (employeeId = employees[0].id, date = "2026-06-18") => {
+    const assignment = getAssignment(assignments, employeeId, date);
+    setDraft({ employeeId, date, shiftId: assignment?.shiftId ?? "shift-flex", state: assignment?.state ?? "Scheduled", note: assignment?.note ?? "" });
+    setIsEditorOpen(true);
+  };
+
+  const saveAssignment = () => {
+    const employee = employees.find((item) => item.id === draft.employeeId);
+    const shift = shiftTemplates.find((item) => item.id === draft.shiftId);
+    setAssignments((current) => upsertShiftAssignment(current, { ...draft, note: draft.note.trim() || undefined }));
+    setIsEditorOpen(false);
+    toast.success(`${employee?.name ?? "Employee"} is ${draft.state === "On leave" ? "marked on leave" : `scheduled for ${shift?.name ?? "the selected shift"}`}.`);
+  };
+
+  return <div className="space-y-5"><section className="rounded-2xl bg-ink p-5 text-white shadow-card sm:p-6"><div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between"><div><p className="font-mono text-[9px] uppercase tracking-[0.16em] text-white/42">Week of 15–19 June 2026</p><h2 className="mt-3 font-display text-[27px] font-semibold tracking-[-0.055em]">Shift management</h2><p className="mt-3 max-w-[560px] text-[12px] leading-relaxed text-white/56">Assign staff, rebalance coverage, and resolve schedule gaps from one weekly operating register. Select any roster cell to make a focused adjustment.</p></div><button type="button" onClick={() => openEditor()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-persimmon px-4 py-2.5 text-[11px] font-semibold text-white transition hover:bg-[#D9533D]"><UserRoundPlus className="h-3.5 w-3.5" /> Assign shift</button></div><div className="mt-7 grid grid-cols-2 gap-2 sm:grid-cols-4"><AttendanceStat label="Scheduled slots" value={`${summary.scheduled}`} /><AttendanceStat label="Staffed people" value={`${summary.staffedPeople}/${summary.workforce}`} /><AttendanceStat label="Coverage gaps" value={`${summary.gaps}`} accent={summary.gaps > 0} /><AttendanceStat label="On leave" value={`${summary.onLeave}`} /></div></section>
+    <p className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-3 py-2 font-mono text-[9px] uppercase tracking-[0.1em] text-ink/45 sm:hidden"><ArrowRightLeft className="h-3 w-3 text-persimmon" /> Swipe the roster to view Tue–Fri</p>
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]"><section className="overflow-hidden rounded-2xl border border-line bg-white shadow-card"><div className="flex flex-col gap-4 border-b border-line px-5 py-5 sm:flex-row sm:items-end sm:justify-between"><div><p className="font-mono text-[9px] uppercase tracking-[0.15em] text-ink/38">Weekly operating register</p><h3 className="mt-2 font-display text-[20px] font-semibold tracking-[-0.05em]">Team shift plan</h3><p className="mt-2 text-[11px] text-ink/48">Click a shift tag to reassign it, mark leave, or add an operating note.</p></div><div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.11em] text-ink/42"><CalendarClock className="h-3.5 w-3.5 text-persimmon" /> Mon 15 Jun — Fri 19 Jun</div></div><div className="overflow-x-auto"><table className="min-w-[790px] w-full border-collapse"><thead><tr className="border-b border-line bg-fog/50"><th className="w-[220px] px-5 py-3 text-left font-mono text-[9px] font-normal uppercase tracking-[0.13em] text-ink/40">Employee</th>{shiftWeekdays.map((day) => <th key={day.date} className="px-3 py-3 text-left"><p className="font-mono text-[9px] font-normal uppercase tracking-[0.12em] text-ink/38">{day.day}</p><p className="mt-1 font-display text-[13px] font-semibold text-ink">{day.label}</p></th>)}</tr></thead><tbody>{employees.map((employee) => <tr key={employee.id} className="border-b border-line last:border-0"><td className="px-5 py-4"><div className="flex items-center gap-2.5"><span className="grid h-8 w-8 place-items-center rounded-full bg-ink font-mono text-[9px] text-white">{employee.initials}</span><div><p className="text-[11px] font-semibold text-ink">{employee.name}</p><p className="mt-1 font-mono text-[9px] text-ink/35">{employee.department} · {employee.workMode}</p></div></div></td>{shiftWeekdays.map((day) => <ShiftRosterCell key={day.date} assignment={getAssignment(assignments, employee.id, day.date)} onClick={() => openEditor(employee.id, day.date)} />)}</tr>)}</tbody></table></div></section>
+      <aside className="space-y-4"><section className="rounded-2xl border border-line bg-white p-5 shadow-card"><div className="flex items-start justify-between gap-3"><div><p className="font-mono text-[9px] uppercase tracking-[0.15em] text-ink/38">Coverage monitor</p><h3 className="mt-2 font-display text-[19px] font-semibold tracking-[-0.05em]">Open staffing work</h3></div><span className={`grid h-9 w-9 place-items-center rounded-xl ${gaps.length > 0 ? "bg-[#FCE8E4] text-persimmon" : "bg-mint text-[#50715E]"}`}>{gaps.length > 0 ? <ShieldAlert className="h-4 w-4" /> : <Check className="h-4 w-4" />}</span></div>{gaps.length > 0 ? <div className="mt-4 space-y-2">{gaps.slice(0, 4).map((gap) => { const day = shiftWeekdays.find((item) => item.date === gap.date); const shift = shiftTemplates.find((item) => item.id === gap.shiftId); return <button key={`${gap.date}-${gap.shiftId}`} type="button" onClick={() => openEditor(employees[0].id, gap.date)} className="w-full rounded-xl border border-[#F3D4CF] bg-[#FDF4F1] p-3 text-left transition hover:bg-[#FCE8E4]"><div className="flex items-center justify-between gap-3"><span className="font-mono text-[9px] uppercase tracking-[0.1em] text-persimmon">{day?.day} · {day?.label}</span><span className="font-mono text-[9px] text-persimmon">{gap.assigned}/{gap.required}</span></div><p className="mt-1.5 text-[11px] font-semibold text-ink">{shift?.name}</p><p className="mt-1 text-[10px] text-ink/48">Assign or reassign cover</p></button>; })}</div> : <p className="mt-4 rounded-xl bg-mint/55 p-3 text-[11px] leading-relaxed text-[#50715E]">Every active template meets its minimum coverage for this planning week.</p>}</section><section className="rounded-2xl border border-line bg-fog/60 p-5"><p className="font-mono text-[9px] uppercase tracking-[0.15em] text-ink/38">Coverage watch</p><div className="mt-4 space-y-3">{watchList.slice(0, 3).map((item) => { const day = shiftWeekdays.find((entry) => entry.date === item.date); const shift = shiftTemplates.find((entry) => entry.id === item.shiftId); return <div key={`${item.date}-${item.shiftId}`} className="flex items-center justify-between gap-3"><div><p className="text-[11px] font-semibold text-ink">{shift?.code} · {day?.day}</p><p className="mt-1 font-mono text-[9px] text-ink/38">{shift?.timeRange}</p></div><span className="rounded-full bg-butter px-2 py-1 font-mono text-[9px] text-[#806A2E]">{item.assigned}/{item.required}</span></div>; })}</div></section><section className="rounded-2xl border border-dashed border-ink/16 bg-white p-5"><ArrowRightLeft className="h-4 w-4 text-persimmon" /><h3 className="mt-4 font-display text-[16px] font-semibold tracking-[-0.04em]">Rebalance quickly</h3><p className="mt-2 text-[11px] leading-relaxed text-ink/48">Select a roster cell, choose a new shift, and the weekly register and coverage monitor update immediately.</p></section></aside></div>
+    <section className="rounded-2xl border border-line bg-white p-5 shadow-card"><p className="font-mono text-[9px] uppercase tracking-[0.15em] text-ink/38">Shift library</p><div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">{shiftTemplates.map((shift) => <button key={shift.id} type="button" onClick={() => { setDraft((current) => ({ ...current, shiftId: shift.id })); setIsEditorOpen(true); }} className={`rounded-xl border p-4 text-left transition active:scale-[0.98] ${shiftToneClasses[shift.tone]}`}><p className="font-mono text-[9px] uppercase tracking-[0.14em] opacity-65">{shift.code}</p><p className="mt-3 text-[12px] font-semibold">{shift.name}</p><p className="mt-1 text-[10px] opacity-70">{shift.timeRange} · {shift.location}</p><p className="mt-4 font-mono text-[9px] uppercase tracking-[0.1em] opacity-75">Minimum {shift.minimumStaff}</p></button>)}</div></section>
+    <Dialog open={isEditorOpen} onOpenChange={setIsEditorOpen}><DialogContent className="border-line bg-fog p-0 sm:max-w-[560px]"><form onSubmit={(event) => { event.preventDefault(); saveAssignment(); }}><DialogHeader className="border-b border-line px-6 py-5"><p className="font-mono text-[9px] uppercase tracking-[0.15em] text-ink/38">Shift assignment editor</p><DialogTitle className="font-display text-[24px] tracking-[-0.05em] text-ink">Plan or rebalance a shift</DialogTitle><DialogDescription className="text-[11px] leading-relaxed text-ink/52">Changes update the weekly register and coverage monitor locally, ready for future scheduling API wiring.</DialogDescription></DialogHeader><div className="grid gap-4 px-6 py-5 sm:grid-cols-2"><ShiftField label="Employee"><select value={draft.employeeId} onChange={(event) => setDraft((current) => ({ ...current, employeeId: event.target.value }))} className={shiftSelectClass}>{employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name} · {employee.department}</option>)}</select></ShiftField><ShiftField label="Planning day"><select value={draft.date} onChange={(event) => setDraft((current) => ({ ...current, date: event.target.value }))} className={shiftSelectClass}>{shiftWeekdays.map((day) => <option key={day.date} value={day.date}>{day.day} {day.label}</option>)}</select></ShiftField><ShiftField label="Shift template"><select value={draft.shiftId} onChange={(event) => setDraft((current) => ({ ...current, shiftId: event.target.value }))} className={shiftSelectClass}>{shiftTemplates.map((shift) => <option key={shift.id} value={shift.id}>{shift.code} · {shift.name} · {shift.timeRange}</option>)}</select></ShiftField><ShiftField label="Assignment state"><select value={draft.state} onChange={(event) => setDraft((current) => ({ ...current, state: event.target.value as ShiftAssignmentState }))} className={shiftSelectClass}><option value="Scheduled">Scheduled</option><option value="On leave">On leave</option></select></ShiftField><label className="sm:col-span-2"><span className="font-mono text-[9px] uppercase tracking-[0.12em] text-ink/42">Operating note <span className="normal-case tracking-normal text-ink/30">(optional)</span></span><textarea value={draft.note} onChange={(event) => setDraft((current) => ({ ...current, note: event.target.value }))} placeholder="Add a concise coverage or handover note" rows={3} className="mt-2 w-full resize-none rounded-xl border border-line bg-white px-3 py-2.5 text-[11px] outline-none transition focus:border-ink/30" /></label></div><DialogFooter className="border-t border-line px-6 py-4"><button type="button" onClick={() => setIsEditorOpen(false)} className="rounded-xl border border-line bg-white px-4 py-2.5 text-[11px] font-semibold text-ink/55">Cancel</button><button type="submit" className="inline-flex items-center justify-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[11px] font-semibold text-white transition hover:bg-[#273B50]"><Check className="h-3.5 w-3.5" /> Save assignment</button></DialogFooter></form></DialogContent></Dialog>
+  </div>;
+}
+
+function ShiftField({ label, children }: { label: string; children: React.ReactNode }) { return <label><span className="font-mono text-[9px] uppercase tracking-[0.12em] text-ink/42">{label}</span>{children}</label>; }
+
+function ShiftRosterCell({ assignment, onClick }: { assignment?: ShiftAssignment; onClick: () => void }) {
+  const template = shiftTemplates.find((item) => item.id === assignment?.shiftId);
+  if (!assignment) return <td className="px-2 py-3"><button type="button" onClick={onClick} className="w-full rounded-lg border border-dashed border-line px-2 py-3 font-mono text-[9px] uppercase tracking-[0.08em] text-ink/35 transition hover:border-ink/25 hover:bg-fog">Add</button></td>;
+  if (assignment.state === "On leave") return <td className="px-2 py-3"><button type="button" onClick={onClick} className="w-full rounded-lg border border-[#DDD2EF] bg-[#F3EEF9] px-2 py-2.5 text-left transition hover:bg-[#EEE7F7]"><span className="font-mono text-[9px] uppercase tracking-[0.1em] text-[#71618C]">Leave</span><span className="mt-1 block text-[9px] text-[#71618C]/75">{assignment.note ?? "Approved"}</span></button></td>;
+  if (!template) return null;
+  return <td className="px-2 py-3"><button type="button" onClick={onClick} className={`w-full rounded-lg border px-2 py-2.5 text-left transition active:scale-[0.98] ${shiftToneClasses[template.tone]}`}><span className="font-mono text-[9px] uppercase tracking-[0.11em] opacity-70">{template.code}</span><span className="mt-1 block text-[10px] font-semibold">{template.timeRange}</span></button></td>;
+}
 
 function OperationalPlaceholder({ tab }: { tab: AttendanceTab }) {
   const configs: Record<Exclude<AttendanceTab, "Daily Log" | "Attendance Log" | "Leave Management">, { title: string; description: string; items: string[] }> = { "Shift Management": { title: "Shift management", description: "Assign, remove, and relocate shifts with the operating calendar close at hand.", items: ["Assign shift", "Remove shift", "Relocation assignment"] }, "Shift Roster": { title: "Shift roster", description: "Review the Monday–Friday schedule by employee and spot coverage gaps before they become exceptions.", items: ["Mon", "Tue", "Wed", "Thu", "Fri"] }, "Shift Protocols": { title: "Shift protocol templates", description: "Create repeatable shift policy templates for teams with different hours, locations, and escalation rules.", items: ["Create protocol template", "Set grace period", "Define escalation owner"] } };

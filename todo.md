@@ -21,3 +21,9 @@
 - [x] Validate the responsive attendance calendar interaction and save a checkpoint.
 - [x] Include the attendance calendar data regression test in the standard Vitest test scope.
 - [x] Save a checkpoint covering the Attendance Log/Management calendar enhancement.
+- [x] Define and wire mock Shift Management templates, assignments, coverage gaps, and reassignment state.
+- [x] Build actionable shift assignment, reassignment, and coverage visibility controls.
+- [x] Validate the responsive Shift Management workflow and save a checkpoint.
+- [x] Support direct URL selection of the Shift Management subtab for shareable access and visual verification.
+- [x] Add a mobile affordance that explains how to view the remaining days in the horizontally scrollable weekly roster.
+- [x] Save a checkpoint covering the Shift Management enhancement.
