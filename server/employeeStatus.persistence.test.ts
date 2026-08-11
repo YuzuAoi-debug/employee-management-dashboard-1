@@ -88,6 +88,10 @@ describe("employeeStatus authenticated persistence", () => {
     expect(decided.employee).toMatchObject({ department: "People", location: "Lagos", workMode: "Hybrid" });
     expect(decided.employee.auditTrail.some(event => event.requestId === workflow.request.id && event.status === "Approved")).toBe(true);
 
+    const retriedDecision = await caller.employeeStatus.decideRequest({ requestId: workflow.request.id, status: "Approved" });
+    expect(retriedDecision.request).toMatchObject({ id: workflow.request.id, status: "Approved" });
+    expect(retriedDecision.employee.auditTrail.filter(event => event.requestId === workflow.request.id)).toHaveLength(1);
+
     const persistedRequests = await caller.employeeStatus.listRequests();
     expect(persistedRequests.find(request => request.id === workflow.request.id)).toMatchObject({ status: "Approved", employeeId: created.id });
   }, 30_000);

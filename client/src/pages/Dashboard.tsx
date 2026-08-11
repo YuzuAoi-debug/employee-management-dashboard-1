@@ -4,7 +4,7 @@
  * navigation, typography, or responsive behavior across pages.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UNAUTHED_ERR_MSG } from "@shared/const";
 import { EmployeeDrawer } from "@/components/EmployeeDrawer";
@@ -30,6 +30,8 @@ export default function Dashboard() {
   const [employees, setEmployees] = useState<Employee[]>(mockEmployees);
   const [statusEmployees, setStatusEmployees] = useState<Employee[]>([]);
   const [statusWorkflowRequests, setStatusWorkflowRequests] = useState<WorkflowRequest[]>([]);
+  const [decidingRequestIds, setDecidingRequestIds] = useState<string[]>([]);
+  const decidingRequestIdsRef = useRef(new Set<string>());
   const [employeeStatusActionError, setEmployeeStatusActionError] = useState<string>();
   const [isEmployeesLoading, setIsEmployeesLoading] = useState(true);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
@@ -148,6 +150,10 @@ export default function Dashboard() {
 
   const handleUpdateWorkflowStatus = (requestId: string, status: RequestStatus) => {
     if (status === "Pending") return;
+    const request = statusWorkflowRequests.find((item) => item.id === requestId);
+    if (!request || request.status !== "Pending" || decidingRequestIdsRef.current.has(requestId)) return;
+    decidingRequestIdsRef.current.add(requestId);
+    setDecidingRequestIds((current) => [...current, requestId]);
     decideWorkflowMutation.mutate({ requestId, status }, {
       onSuccess: ({ request, employee }) => {
         setStatusWorkflowRequests((current) => current.map((item) => item.id === request.id ? request as WorkflowRequest : item));
@@ -160,6 +166,10 @@ export default function Dashboard() {
       onError: () => {
         setEmployeeStatusActionError("The workflow decision could not be saved. Refresh the register and try again.");
         toast.error("Workflow decision could not be saved.");
+      },
+      onSettled: () => {
+        decidingRequestIdsRef.current.delete(requestId);
+        setDecidingRequestIds((current) => current.filter((item) => item !== requestId));
       },
     });
   };
@@ -179,7 +189,7 @@ export default function Dashboard() {
           <TopNav activeSection={activeSection} onMenuClick={() => setSidebarOpen(true)} search={search} onSearchChange={setSearch} onNotify={handleNotify} />
           <main className="px-5 py-7 lg:px-8 lg:py-9">
             {activeSection === "Dashboard" && <DashboardOverview employees={employees} isEmployeesLoading={isEmployeesLoading} directorySearch={directorySearch} onDirectorySearchChange={setDirectorySearch} onNavigate={handleNavigation} onCreateEmployee={() => { setFormEmployee(null); setOverviewFormOpen(true); }} onOpenProfile={setSelectedEmployee} />}
-            {activeSection === "Employee Status Management" && <div className="mx-auto max-w-[1500px]"><EmployeeDirectory employees={statusEmployees} isLoading={employeeStatusQuery.isLoading} errorMessage={employeeStatusError} requiresSignIn={requiresEmployeeStatusSignIn} onSignIn={startLogin} searchQuery={directorySearch} onSearchChange={setDirectorySearch} onOpenProfile={setSelectedEmployee} onSaveEmployee={handleSaveEmployee} onTransferEmployee={handleTransferEmployee} onPromoteEmployee={handlePromoteEmployee} workflowRequests={statusWorkflowRequests} onUpdateWorkflowStatus={handleUpdateWorkflowStatus} /></div>}
+            {activeSection === "Employee Status Management" && <div className="mx-auto max-w-[1500px]"><EmployeeDirectory employees={statusEmployees} isLoading={employeeStatusQuery.isLoading} errorMessage={employeeStatusError} requiresSignIn={requiresEmployeeStatusSignIn} onSignIn={startLogin} searchQuery={directorySearch} onSearchChange={setDirectorySearch} onOpenProfile={setSelectedEmployee} onSaveEmployee={handleSaveEmployee} onTransferEmployee={handleTransferEmployee} onPromoteEmployee={handlePromoteEmployee} workflowRequests={statusWorkflowRequests} decidingRequestIds={decidingRequestIds} onUpdateWorkflowStatus={handleUpdateWorkflowStatus} /></div>}
             {activeSection === "Attendance Log/Management" && <div className="mx-auto max-w-[1500px]"><AttendanceManagement /></div>}
             {activeSection !== "Dashboard" && activeSection !== "Employee Status Management" && activeSection !== "Attendance Log/Management" && <div className="mx-auto max-w-[1500px]"><SectionWorkspace section={activeSection} /></div>}
           </main>

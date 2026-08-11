@@ -19,9 +19,11 @@ const queueFilters: QueueFilter[] = ["All", "Pending", "Approved", "Rejected"];
 export function WorkflowRequestQueue({
   requests,
   onUpdateStatus,
+  decidingRequestIds = [],
 }: {
   requests: WorkflowRequest[];
   onUpdateStatus: (requestId: string, status: RequestStatus) => void;
+  decidingRequestIds?: string[];
 }) {
   const { density } = useDensity();
   const compact = density === "compact";
@@ -128,15 +130,17 @@ export function WorkflowRequestQueue({
                   <div className={`${compact ? "mt-2" : "mt-3"} flex gap-2`}>
                     <button
                       type="button"
+                      disabled={decidingRequestIds.includes(request.id)}
                       onClick={() => onUpdateStatus(request.id, "Approved")}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-ink px-3 py-2 font-sans text-[10px] font-semibold text-white transition hover:bg-[#273B50] active:scale-[0.98]"
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-ink px-3 py-2 font-sans text-[10px] font-semibold text-white transition hover:bg-[#273B50] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      <Check className="h-3 w-3" /> Approve
+                      <Check className="h-3 w-3" /> {decidingRequestIds.includes(request.id) ? "Saving…" : "Approve"}
                     </button>
                     <button
                       type="button"
+                      disabled={decidingRequestIds.includes(request.id)}
                       onClick={() => onUpdateStatus(request.id, "Rejected")}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-white px-3 py-2 font-sans text-[10px] font-semibold text-ink/58 transition hover:border-persimmon/50 hover:text-persimmon active:scale-[0.98]"
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-white px-3 py-2 font-sans text-[10px] font-semibold text-ink/58 transition hover:border-persimmon/50 hover:text-persimmon active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <X className="h-3 w-3" /> Reject
                     </button>

@@ -275,9 +275,14 @@ export async function decideEmployeeWorkflowRequest(requestCode: string, decisio
     .where(eq(employeeWorkflowRequests.requestCode, requestCode)).limit(1);
   const record = rows[0];
   if (!record) throw new Error("Workflow request was not found");
-  if (record.request.status !== "pending") throw new Error("Only pending requests can be decided");
-
   const status = decision === "Approved" ? "approved" as const : "rejected" as const;
+  if (record.request.status !== "pending") {
+    if (record.request.status === status) {
+      return { request: toClientRequest(record.request, record.profile.name, record.profile.employeeCode), employee: await getClientProfile(record.profile.employeeCode) };
+    }
+    throw new Error("Only pending requests can be decided");
+  }
+
   const decidedAt = new Date();
   const reviewer = actorName(decidedBy);
   await db.update(employeeWorkflowRequests).set({ status, decidedAt, decidedBy: reviewer }).where(eq(employeeWorkflowRequests.requestCode, requestCode));

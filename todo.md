@@ -13,3 +13,5 @@
 - [x] Add controlled authenticated router coverage for Employee Status Management persistence and approval effects.
 - [x] Make the Employee Status Management sign-in-required state reachable and validate it in the unauthenticated browser path.
 - [x] Suppress misleading database-unavailable feedback for known unauthenticated Employee Status Management sessions.
+- [x] Prevent repeat approval or rejection submissions for already-decided workflow requests.
+- [x] Add regression coverage for repeat workflow decision attempts and validate the correction.
