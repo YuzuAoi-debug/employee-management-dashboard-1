@@ -1,0 +1,13 @@
+# Workbook Subtab Specification
+
+Source: `/home/ubuntu/upload/IMDashbaordLayouts.xlsx`, Sheet1 (63 rows × 55 columns).
+
+The workbook separates the employee-management system into four primary clusters. The Employees cluster includes Dashboard/Home, Employee Status Management, Attendance Log/Management, Payroll Management, Expenses/Claims, Employee Performance Management, Recruitment Module, Messages, and Settings. Employee onboarding provides a search bar plus an employee list with Name, Employee ID, Department, and an Open Profile action. Employee management provides Add Employee, Remove Employee, Transfer Employee, Employee Promotion, and Manage Employee Information. Employee separation adds Employee Grievances with Subject employee, Grievance Type, Raised By, Priority, Investigator, Status, and Notes.
+
+The attendance cluster includes Employee Checking subtabs: Daily Log, Attendance Log, Shift Management, Shift Roster, Leave Management, and Shift Protocols. Daily Log requires Name, Employee ID, Log Type, Timestamp, Work Duration, and Add/Remove Pay. Shift Management includes a calendar, assign shift, remove shift, and relocation assignment actions. Shift Roster requires Name with Mon–Fri columns. Leave Management is a leave applications dashboard with Name, Employee ID, leave allotted remaining, Leave Type, Status, and Leave Schedule. Shift Protocols is a create-policy-template surface.
+
+The payroll cluster includes Salary Structure, Salary Structure Assignment, Payroll Entry, Salary Slip, Income Tax Slab, and Employee Tax Exemption Declaration. Required fields include total earnings, deductions, final salary; employee ID, salary structure, from date, base pay amount, currency; pay period, department/company, posting date, total attendance; attendance summary, itemized earnings, itemized deductions, net payable amount; effective fiscal year, taxable income ranges, applicable tax rates, exemption limits; and employee ID, fiscal year, exemption categories, declared amount.
+
+The claims cluster includes Dashboard, Claims, and Advance Requests. Claims requires Claim Type, Claimant (EID), Imbursement Value, Attached Receipt/Evidence, Status, and Transaction Number. Advance Requests requires Purpose, Priority, Claimant (EID), Advance Amount, Account Number, and Status.
+
+The workbook also has a direct Employee Performance subtab, plus an organizational chart entry under the wider Subtabs area. The route implementation should use the dashboard as the overview and give the major clusters their own navigable tabs, with Employee Directory and Leave / Attendance Management as the first detailed, interactive views.

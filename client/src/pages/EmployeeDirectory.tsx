@@ -1,0 +1,39 @@
+/**
+ * Civic Ledger visual reminder: the employee directory is a searchable record
+ * index. Prioritize scanability, explicit status, and a clear profile route.
+ */
+
+import { ArrowUpRight, Edit3, Plus, Search, UsersRound } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { DataTable, type DataColumn } from "@/components/DataTable";
+import { EmployeeFormDialog, type EmployeeDraft } from "@/components/EmployeeFormDialog";
+import { SectionHeader } from "@/components/SectionHeader";
+import { StatusPill } from "@/components/StatusPill";
+import type { Employee } from "@/data/dashboard";
+
+type EmployeeDirectoryProps = { employees: Employee[]; isLoading: boolean; searchQuery: string; onSearchChange: (value: string) => void; onOpenProfile: (employee: Employee) => void; onSaveEmployee: (draft: EmployeeDraft, existing: Employee | null) => void };
+
+export function EmployeeDirectory({ employees, isLoading, searchQuery, onSearchChange, onOpenProfile, onSaveEmployee }: EmployeeDirectoryProps) {
+  const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const filteredEmployees = useMemo(() => { const query = searchQuery.trim().toLowerCase(); if (!query) return employees; return employees.filter((employee) => [employee.name, employee.id, employee.department, employee.location, employee.status].some((field) => field.toLowerCase().includes(query))); }, [employees, searchQuery]);
+  const openCreate = () => { setEditingEmployee(null); setFormOpen(true); };
+  const openEdit = (employee: Employee) => { setEditingEmployee(employee); setFormOpen(true); };
+
+  const columns: DataColumn<Employee>[] = [
+    { id: "name", label: "Employee", sortable: true, sortValue: (row) => row.name, render: (row) => <div className="flex items-center gap-3"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-butter text-[10px] font-semibold text-ink/72">{row.initials}</span><div><p className="font-semibold text-ink">{row.name}</p><p className="mt-1 font-mono text-[9px] text-ink/35">{row.id} · {row.role}</p></div></div> },
+    { id: "department", label: "Department", sortable: true, sortValue: (row) => row.department, render: (row) => <div><p>{row.department}</p><p className="mt-1 text-[10px] text-ink/35">{row.location}</p></div> },
+    { id: "status", label: "Status", sortable: true, sortValue: (row) => row.status, render: (row) => <StatusPill status={row.status} /> },
+    { id: "workMode", label: "Work mode", sortable: true, sortValue: (row) => row.workMode, render: (row) => <span className="font-mono text-[10px] text-ink/45">{row.workMode}</span> },
+    { id: "actions", label: "", align: "right", render: (row) => <button type="button" onClick={(event) => { event.stopPropagation(); openEdit(row); }} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[10px] font-medium text-ink/52 transition hover:border-ink/25 hover:text-ink"><Edit3 className="h-3 w-3" /> Edit</button> },
+  ];
+
+  return <section className="space-y-7"><SectionHeader eyebrow="Employee status management / employee list" title="Employee directory" description="Search the workforce register, open a profile record, or move a person record into the next action without leaving the people operations workspace." action={<button type="button" onClick={openCreate} className="inline-flex items-center justify-center gap-2 rounded-xl bg-persimmon px-4 py-2.5 text-[11px] font-semibold text-white transition hover:bg-[#F47760]"><Plus className="h-3.5 w-3.5" /> Add employee</button>} />
+    <div className="grid gap-3 sm:grid-cols-3"><div className="rounded-2xl border border-line bg-white p-5 shadow-card"><UsersRound className="h-4 w-4 text-persimmon" /><p className="mt-5 font-mono text-[9px] uppercase tracking-[0.14em] text-ink/35">Records indexed</p><p className="mt-2 font-display text-[28px] font-semibold tracking-[-0.06em]">{employees.length.toString().padStart(2, "0")}</p></div><div className="rounded-2xl border border-line bg-white p-5 shadow-card"><p className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink/35">Active records</p><p className="mt-7 font-display text-[28px] font-semibold tracking-[-0.06em]">{employees.filter((employee) => employee.status === "Active").length.toString().padStart(2, "0")}</p></div><div className="rounded-2xl border border-line bg-white p-5 shadow-card"><p className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink/35">Search result</p><p className="mt-7 font-display text-[28px] font-semibold tracking-[-0.06em]">{isLoading ? "—" : filteredEmployees.length.toString().padStart(2, "0")}</p></div></div>
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><label className="flex max-w-[360px] flex-1 items-center gap-2 rounded-xl border border-line bg-white px-3 py-2.5 shadow-card focus-within:border-ink/30"><Search className="h-4 w-4 text-ink/35" /><input value={searchQuery} onChange={(event) => onSearchChange(event.target.value)} placeholder="Search by name, ID, team..." className="w-full bg-transparent text-[11px] outline-none placeholder:text-ink/35" /></label><span className="font-mono text-[10px] text-ink/35">{isLoading ? "Syncing records" : `${filteredEmployees.length} of ${employees.length} shown`}</span></div>
+    {isLoading ? <div className="rounded-2xl border border-line bg-white p-8 text-center shadow-card"><div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-line border-t-persimmon" /><p className="mt-4 font-mono text-[10px] uppercase tracking-[0.14em] text-ink/38">Syncing employee register</p></div> : <DataTable rows={filteredEmployees} columns={columns} getRowId={(row) => row.id} pageSize={5} onRowClick={onOpenProfile} emptyLabel={searchQuery ? "No employees match this search." : "No employee records yet."} />}
+    <div className="grid gap-4 lg:grid-cols-[1fr_0.72fr]"><div className="rounded-2xl bg-ink p-6 text-white"><div className="flex items-center justify-between"><div><p className="font-mono text-[9px] uppercase tracking-[0.16em] text-white/38">Workbook action rail</p><h2 className="mt-3 font-display text-[20px] font-semibold tracking-[-0.05em]">Keep lifecycle actions close to the record.</h2></div><ArrowUpRight className="h-5 w-5 text-persimmon" /></div><div className="mt-6 flex flex-wrap gap-2"><button type="button" onClick={openCreate} className="rounded-xl bg-white/10 px-3 py-2 text-[10px] font-semibold text-white transition hover:bg-white/15">Add employee</button><button type="button" onClick={() => toast.info("Transfer workflow mapped for the next API integration.")} className="rounded-xl border border-white/15 px-3 py-2 text-[10px] font-semibold text-white/75 transition hover:border-white/30 hover:text-white">Transfer employee</button><button type="button" onClick={() => toast.info("Promotion workflow mapped for the next API integration.")} className="rounded-xl border border-white/15 px-3 py-2 text-[10px] font-semibold text-white/75 transition hover:border-white/30 hover:text-white">Promote employee</button></div></div><div className="rounded-2xl border border-line bg-[#EAF0E9] p-6 shadow-card"><p className="font-mono text-[9px] uppercase tracking-[0.16em] text-ink/38">Profile handoff</p><p className="mt-4 text-[12px] leading-relaxed text-ink/60">Select any row to open the employee profile drawer with manager, work mode, contact, and lifecycle metadata.</p></div></div>
+    <EmployeeFormDialog open={formOpen} employee={editingEmployee} onClose={() => setFormOpen(false)} onSave={(draft) => { onSaveEmployee(draft, editingEmployee); setFormOpen(false); toast.success(editingEmployee ? "Employee record updated." : "Employee record created."); }} />
+  </section>;
+}

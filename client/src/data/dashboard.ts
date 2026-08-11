@@ -4,6 +4,7 @@
  */
 
 export type EmployeeStatus = "Active" | "On leave" | "Probation" | "Remote";
+export type WorkflowStatus = EmployeeStatus | "Pending" | "Approved" | "Rejected";
 
 export type Employee = {
   id: string;
@@ -110,6 +111,42 @@ export const employees: Employee[] = [
     manager: "Board",
     workMode: "Hybrid",
   },
+];
+
+export type AttendanceEntry = {
+  id: string;
+  name: string;
+  employeeId: string;
+  logType: "Clock in" | "Clock out" | "Break";
+  timestamp: string;
+  workDuration: string;
+  payAdjustment: string;
+};
+
+export type LeaveApplication = {
+  id: string;
+  name: string;
+  employeeId: string;
+  remaining: number;
+  leaveType: string;
+  status: "Pending" | "Approved" | "Rejected";
+  schedule: string;
+};
+
+export const attendanceEntries: AttendanceEntry[] = [
+  { id: "LOG-8821", name: "Amara Okafor", employeeId: "EMP-1024", logType: "Clock in", timestamp: "08:42 / 18 Jun", workDuration: "07h 18m", payAdjustment: "None" },
+  { id: "LOG-8819", name: "Julian Laurent", employeeId: "EMP-1019", logType: "Clock in", timestamp: "08:58 / 18 Jun", workDuration: "07h 02m", payAdjustment: "None" },
+  { id: "LOG-8817", name: "Maya Chen", employeeId: "EMP-1042", logType: "Clock in", timestamp: "08:16 / 18 Jun", workDuration: "07h 44m", payAdjustment: "None" },
+  { id: "LOG-8812", name: "Theo Martins", employeeId: "EMP-1068", logType: "Break", timestamp: "12:14 / 18 Jun", workDuration: "03h 21m", payAdjustment: "+0.5h" },
+  { id: "LOG-8804", name: "Sofia Alvarez", employeeId: "EMP-1033", logType: "Clock out", timestamp: "17:40 / 17 Jun", workDuration: "08h 06m", payAdjustment: "None" },
+  { id: "LOG-8799", name: "Elliot Harper", employeeId: "EMP-1007", logType: "Clock in", timestamp: "07:52 / 18 Jun", workDuration: "08h 08m", payAdjustment: "None" },
+];
+
+export const leaveApplications: LeaveApplication[] = [
+  { id: "LV-023", name: "Sofia Alvarez", employeeId: "EMP-1033", remaining: 11, leaveType: "Annual leave", status: "Pending", schedule: "24–28 Jun" },
+  { id: "LV-021", name: "Theo Martins", employeeId: "EMP-1068", remaining: 4, leaveType: "Personal day", status: "Pending", schedule: "21 Jun" },
+  { id: "LV-019", name: "Amara Okafor", employeeId: "EMP-1024", remaining: 16, leaveType: "Annual leave", status: "Approved", schedule: "01–04 Jul" },
+  { id: "LV-017", name: "Julian Laurent", employeeId: "EMP-1019", remaining: 8, leaveType: "Sick leave", status: "Rejected", schedule: "14 Jun" },
 ];
 
 export const workforceMetrics = [

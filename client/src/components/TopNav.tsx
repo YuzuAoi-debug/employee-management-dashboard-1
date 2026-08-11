@@ -10,9 +10,10 @@ type TopNavProps = {
   search: string;
   onSearchChange: (value: string) => void;
   onNotify: () => void;
+  activeSection: string;
 };
 
-export function TopNav({ onMenuClick, search, onSearchChange, onNotify }: TopNavProps) {
+export function TopNav({ onMenuClick, search, onSearchChange, onNotify, activeSection }: TopNavProps) {
   return (
     <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between border-b border-line bg-fog/90 px-5 backdrop-blur-xl lg:px-8">
       <div className="flex min-w-0 items-center gap-3">
@@ -20,7 +21,7 @@ export function TopNav({ onMenuClick, search, onSearchChange, onNotify }: TopNav
           <Menu className="h-5 w-5" />
         </button>
         <div className="hidden items-center gap-2 text-[11px] text-ink/40 sm:flex">
-          <span>Workspace</span><span className="text-ink/20">/</span><span className="font-medium text-ink/70">Dashboard</span>
+          <span>Workspace</span><span className="text-ink/20">/</span><span className="font-medium text-ink/70">{activeSection}</span>
         </div>
       </div>
 

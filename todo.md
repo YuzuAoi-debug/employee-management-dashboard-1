@@ -1,7 +1,9 @@
-# Directory UX enhancement
+# Employee Ops subtabs
 
-- [x] Add explicit loading state to the employee data flow.
-- [x] Add animated loading skeleton rows for the employee directory.
-- [x] Add an illustrated empty state for zero search matches.
-- [x] Verify desktop and mobile behavior, including reduced-motion handling.
+- [x] Re-analyze workbook sheets and capture detailed subtab requirements.
+- [x] Define route aliases and shared subtab view contracts.
+- [x] Add Employee Directory and Leave / Attendance detailed views.
+- [x] Add reusable sortable/filterable/paginated table primitives.
+- [x] Add add/edit action form and employee detail slide-out interactions.
+- [x] Verify responsive routes and build output.
 - [x] Save a checkpoint after validation.
