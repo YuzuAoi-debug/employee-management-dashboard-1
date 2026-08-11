@@ -11,9 +11,10 @@ import { EmployeeFormDialog, type EmployeeDraft } from "@/components/EmployeeFor
 import type { PromotionDraft, TransferDraft } from "@/components/EmployeeWorkflowDialog";
 import { Sidebar } from "@/components/Sidebar";
 import { TopNav } from "@/components/TopNav";
-import { employees as mockEmployees, initialWorkflowRequests, type Employee, type EmployeeAuditEvent, type RequestStatus, type WorkflowRequest } from "@/data/dashboard";
+import { employees as mockEmployees, type Employee, type RequestStatus, type WorkflowRequest } from "@/data/dashboard";
 import { fetchEmployees } from "@/lib/api-client";
 import { getSectionFromPath, goToSection, type SectionLabel } from "@/lib/routes";
+import { trpc } from "@/lib/trpc";
 import { AttendanceManagement } from "@/pages/AttendanceManagement";
 import { DashboardOverview } from "@/pages/DashboardOverview";
 import { EmployeeDirectory } from "@/pages/EmployeeDirectory";
@@ -25,11 +26,21 @@ export default function Dashboard() {
   const [search, setSearch] = useState("");
   const [directorySearch, setDirectorySearch] = useState("");
   const [employees, setEmployees] = useState<Employee[]>(mockEmployees);
-  const [workflowRequests, setWorkflowRequests] = useState<WorkflowRequest[]>(initialWorkflowRequests);
+  const [statusEmployees, setStatusEmployees] = useState<Employee[]>([]);
+  const [statusWorkflowRequests, setStatusWorkflowRequests] = useState<WorkflowRequest[]>([]);
+  const [employeeStatusActionError, setEmployeeStatusActionError] = useState<string>();
   const [isEmployeesLoading, setIsEmployeesLoading] = useState(true);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   const [overviewFormOpen, setOverviewFormOpen] = useState(false);
   const [formEmployee, setFormEmployee] = useState<Employee | null>(null);
+  const employeeStatusEnabled = activeSection === "Employee Status Management";
+  const employeeStatusUtils = trpc.useUtils();
+  const employeeStatusQuery = trpc.employeeStatus.listEmployees.useQuery(undefined, { enabled: employeeStatusEnabled });
+  const workflowRequestQuery = trpc.employeeStatus.listRequests.useQuery(undefined, { enabled: employeeStatusEnabled });
+  const createEmployeeMutation = trpc.employeeStatus.createEmployee.useMutation();
+  const updateEmployeeMutation = trpc.employeeStatus.updateEmployee.useMutation();
+  const createWorkflowMutation = trpc.employeeStatus.createRequest.useMutation();
+  const decideWorkflowMutation = trpc.employeeStatus.decideRequest.useMutation();
 
   useEffect(() => {
     const syncRoute = () => setActiveSection(getSectionFromPath(window.location.pathname));
@@ -47,12 +58,46 @@ export default function Dashboard() {
     return () => { isCancelled = true; };
   }, []);
 
+  useEffect(() => {
+    if (employeeStatusQuery.data) setStatusEmployees(employeeStatusQuery.data as Employee[]);
+  }, [employeeStatusQuery.data]);
+
+  useEffect(() => {
+    if (workflowRequestQuery.data) setStatusWorkflowRequests(workflowRequestQuery.data as WorkflowRequest[]);
+  }, [workflowRequestQuery.data]);
+
+  useEffect(() => {
+    if (employeeStatusEnabled && employeeStatusQuery.isError) toast.error("Employee Status Management database is unavailable.");
+  }, [employeeStatusEnabled, employeeStatusQuery.isError]);
+
+  const refreshEmployeeStatus = () => {
+    void employeeStatusUtils.employeeStatus.listEmployees.invalidate();
+    void employeeStatusUtils.employeeStatus.listRequests.invalidate();
+  };
+
   const handleNavigation = (section: string) => {
     if (section in { Dashboard: true, "Employee Status Management": true, "Attendance Log/Management": true, "Payroll Management": true, "Expenses / Claims": true, "Employee Performance": true, "Recruitment Module": true, Messages: true, Settings: true }) goToSection(section as SectionLabel);
     setSidebarOpen(false);
   };
 
   const handleSaveEmployee = (draft: EmployeeDraft, existing: Employee | null) => {
+    if (employeeStatusEnabled) {
+      const onSuccess = (employee: Employee) => {
+        setStatusEmployees((current) => existing ? current.map((item) => item.id === employee.id ? employee : item) : [employee, ...current]);
+        setEmployeeStatusActionError(undefined);
+        if (selectedEmployee?.id === employee.id) setSelectedEmployee(employee);
+        refreshEmployeeStatus();
+        toast.success(existing ? "Employee profile saved." : "Employee profile created.");
+      };
+      const onError = () => {
+        setEmployeeStatusActionError("The employee profile could not be saved. Confirm the required fields and try again.");
+        toast.error("Employee profile could not be saved.");
+      };
+      if (existing) updateEmployeeMutation.mutate({ employeeId: existing.id, draft }, { onSuccess: (employee) => onSuccess(employee as Employee), onError });
+      else createEmployeeMutation.mutate(draft, { onSuccess: (employee) => onSuccess(employee as Employee), onError });
+      return;
+    }
+
     if (existing) {
       setEmployees((current) => current.map((employee) => employee.id === existing.id ? { ...employee, ...draft } : employee));
       return;
@@ -63,42 +108,78 @@ export default function Dashboard() {
   };
 
   const handleTransferEmployee = (draft: TransferDraft) => {
-    const employee = employees.find((item) => item.id === draft.employeeId);
-    if (!employee) return;
-    const requestId = `WR-${Date.now()}`;
-    const auditEvent: EmployeeAuditEvent = { id: `AUD-${Date.now()}`, requestId, type: "transfer", status: "Pending", date: "Jun 18, 2026", title: "Transfer request submitted", detail: `${employee.department} → ${draft.department} · ${draft.location}`, actor: "Maya Chen" };
-    const request: WorkflowRequest = { id: requestId, type: "transfer", employeeId: employee.id, employeeName: employee.name, status: "Pending", requestedAt: "Jun 18, 2026 · 14:20", requestedBy: "Maya Chen", effectiveDate: draft.effectiveDate, department: draft.department, location: draft.location, workMode: draft.workMode, reason: draft.reason, summary: `${employee.department} → ${draft.department} · ${draft.location}` };
-    setWorkflowRequests((current) => [request, ...current]);
-    setEmployees((current) => current.map((item) => item.id === employee.id ? { ...item, auditTrail: [auditEvent, ...(item.auditTrail ?? [])] } : item));
+    createWorkflowMutation.mutate({ type: "transfer", ...draft }, {
+      onSuccess: ({ request, employee }) => {
+        setStatusWorkflowRequests((current) => [request as WorkflowRequest, ...current]);
+        setStatusEmployees((current) => current.map((item) => item.id === employee.id ? employee as Employee : item));
+        setEmployeeStatusActionError(undefined);
+        if (selectedEmployee?.id === employee.id) setSelectedEmployee(employee as Employee);
+        refreshEmployeeStatus();
+        toast.success("Transfer request submitted for approval.");
+      },
+      onError: () => {
+        setEmployeeStatusActionError("The transfer request could not be submitted. Review the required details and try again.");
+        toast.error("Transfer request could not be submitted.");
+      },
+    });
   };
 
   const handlePromoteEmployee = (draft: PromotionDraft) => {
-    const employee = employees.find((item) => item.id === draft.employeeId);
-    if (!employee) return;
-    const requestId = `WR-${Date.now()}`;
-    const auditEvent: EmployeeAuditEvent = { id: `AUD-${Date.now()}`, requestId, type: "promotion", status: "Pending", date: "Jun 18, 2026", title: "Promotion request submitted", detail: `${employee.role} → ${draft.role} · ${draft.payGrade}`, actor: "Maya Chen" };
-    const request: WorkflowRequest = { id: requestId, type: "promotion", employeeId: employee.id, employeeName: employee.name, status: "Pending", requestedAt: "Jun 18, 2026 · 14:20", requestedBy: "Maya Chen", effectiveDate: draft.effectiveDate, role: draft.role, payGrade: draft.payGrade, rationale: draft.rationale, summary: `${employee.role} → ${draft.role} · ${draft.payGrade}` };
-    setWorkflowRequests((current) => [request, ...current]);
-    setEmployees((current) => current.map((item) => item.id === employee.id ? { ...item, auditTrail: [auditEvent, ...(item.auditTrail ?? [])] } : item));
+    createWorkflowMutation.mutate({ type: "promotion", ...draft }, {
+      onSuccess: ({ request, employee }) => {
+        setStatusWorkflowRequests((current) => [request as WorkflowRequest, ...current]);
+        setStatusEmployees((current) => current.map((item) => item.id === employee.id ? employee as Employee : item));
+        setEmployeeStatusActionError(undefined);
+        if (selectedEmployee?.id === employee.id) setSelectedEmployee(employee as Employee);
+        refreshEmployeeStatus();
+        toast.success("Promotion request submitted for approval.");
+      },
+      onError: () => {
+        setEmployeeStatusActionError("The promotion request could not be submitted. Review the required details and try again.");
+        toast.error("Promotion request could not be submitted.");
+      },
+    });
   };
 
   const handleUpdateWorkflowStatus = (requestId: string, status: RequestStatus) => {
-    const request = workflowRequests.find((item) => item.id === requestId);
-    if (!request) return;
-    const decision = "Jun 18, 2026 · 15:05";
-    const decisionMaker = "Maya Chen";
-    setWorkflowRequests((current) => current.map((item) => item.id === requestId ? { ...item, status, decidedAt: decision, decidedBy: decisionMaker } : item));
-    setEmployees((current) => current.map((employee) => {
-      if (employee.id !== request.employeeId) return employee;
-      const nextEvents = (employee.auditTrail ?? []).map((event) => event.requestId === requestId ? { ...event, status, decidedAt: decision, decidedBy: decisionMaker, title: `${request.type === "transfer" ? "Transfer" : "Promotion"} request ${status.toLowerCase()}` } : event);
-      if (status !== "Approved") return { ...employee, auditTrail: nextEvents };
-      if (request.type === "transfer") return { ...employee, department: request.department ?? employee.department, location: request.location ?? employee.location, workMode: request.workMode ?? employee.workMode, auditTrail: nextEvents };
-      return { ...employee, role: request.role ?? employee.role, payGrade: request.payGrade ?? employee.payGrade, lastReview: request.effectiveDate, auditTrail: nextEvents };
-    }));
-    toast.success(status === "Approved" ? "Request approved" : "Request rejected", { description: `${request.employeeName}'s ${request.type} request is now ${status.toLowerCase()}.` });
+    if (status === "Pending") return;
+    decideWorkflowMutation.mutate({ requestId, status }, {
+      onSuccess: ({ request, employee }) => {
+        setStatusWorkflowRequests((current) => current.map((item) => item.id === request.id ? request as WorkflowRequest : item));
+        setStatusEmployees((current) => current.map((item) => item.id === employee.id ? employee as Employee : item));
+        setEmployeeStatusActionError(undefined);
+        if (selectedEmployee?.id === employee.id) setSelectedEmployee(employee as Employee);
+        refreshEmployeeStatus();
+        toast.success(status === "Approved" ? "Request approved" : "Request rejected", { description: `${request.employeeName}'s ${request.type} request is now ${status.toLowerCase()}.` });
+      },
+      onError: () => {
+        setEmployeeStatusActionError("The workflow decision could not be saved. Refresh the register and try again.");
+        toast.error("Workflow decision could not be saved.");
+      },
+    });
   };
 
   const handleNotify = () => toast("3 updates need your attention", { description: "Leave requests, onboarding, and a policy review are waiting." });
+  const employeeStatusError = employeeStatusQuery.isError || workflowRequestQuery.isError
+    ? "We could not load the persisted employee register. Refresh the page and try again."
+    : employeeStatusActionError;
 
-  return <div className="min-h-screen bg-fog text-ink"><div className="flex min-h-screen"><Sidebar activeSection={activeSection} open={sidebarOpen} onClose={() => setSidebarOpen(false)} onNavigate={handleNavigation} /><div className="min-w-0 flex-1"><TopNav activeSection={activeSection} onMenuClick={() => setSidebarOpen(true)} search={search} onSearchChange={setSearch} onNotify={handleNotify} /><main className="px-5 py-7 lg:px-8 lg:py-9">{activeSection === "Dashboard" && <DashboardOverview employees={employees} isEmployeesLoading={isEmployeesLoading} directorySearch={directorySearch} onDirectorySearchChange={setDirectorySearch} onNavigate={handleNavigation} onCreateEmployee={() => { setFormEmployee(null); setOverviewFormOpen(true); }} onOpenProfile={setSelectedEmployee} />}{activeSection === "Employee Status Management" && <div className="mx-auto max-w-[1500px]"><EmployeeDirectory employees={employees} isLoading={isEmployeesLoading} searchQuery={directorySearch} onSearchChange={setDirectorySearch} onOpenProfile={setSelectedEmployee} onSaveEmployee={handleSaveEmployee} onTransferEmployee={handleTransferEmployee} onPromoteEmployee={handlePromoteEmployee} workflowRequests={workflowRequests} onUpdateWorkflowStatus={handleUpdateWorkflowStatus} /></div>}{activeSection === "Attendance Log/Management" && <div className="mx-auto max-w-[1500px]"><AttendanceManagement /></div>}{activeSection !== "Dashboard" && activeSection !== "Employee Status Management" && activeSection !== "Attendance Log/Management" && <div className="mx-auto max-w-[1500px]"><SectionWorkspace section={activeSection} /></div>}</main></div></div><EmployeeDrawer employee={selectedEmployee} onClose={() => setSelectedEmployee(null)} onEdit={(employee) => { setFormEmployee(employee); setSelectedEmployee(null); setOverviewFormOpen(true); }} /><EmployeeFormDialog open={overviewFormOpen} employee={formEmployee} onClose={() => setOverviewFormOpen(false)} onSave={(draft) => { handleSaveEmployee(draft, formEmployee); setOverviewFormOpen(false); setFormEmployee(null); toast.success(formEmployee ? "Employee record updated." : "Employee record created."); }} /></div>;
+  return (
+    <div className="min-h-screen bg-fog text-ink">
+      <div className="flex min-h-screen">
+        <Sidebar activeSection={activeSection} open={sidebarOpen} onClose={() => setSidebarOpen(false)} onNavigate={handleNavigation} />
+        <div className="min-w-0 flex-1">
+          <TopNav activeSection={activeSection} onMenuClick={() => setSidebarOpen(true)} search={search} onSearchChange={setSearch} onNotify={handleNotify} />
+          <main className="px-5 py-7 lg:px-8 lg:py-9">
+            {activeSection === "Dashboard" && <DashboardOverview employees={employees} isEmployeesLoading={isEmployeesLoading} directorySearch={directorySearch} onDirectorySearchChange={setDirectorySearch} onNavigate={handleNavigation} onCreateEmployee={() => { setFormEmployee(null); setOverviewFormOpen(true); }} onOpenProfile={setSelectedEmployee} />}
+            {activeSection === "Employee Status Management" && <div className="mx-auto max-w-[1500px]"><EmployeeDirectory employees={statusEmployees} isLoading={employeeStatusQuery.isLoading} errorMessage={employeeStatusError} searchQuery={directorySearch} onSearchChange={setDirectorySearch} onOpenProfile={setSelectedEmployee} onSaveEmployee={handleSaveEmployee} onTransferEmployee={handleTransferEmployee} onPromoteEmployee={handlePromoteEmployee} workflowRequests={statusWorkflowRequests} onUpdateWorkflowStatus={handleUpdateWorkflowStatus} /></div>}
+            {activeSection === "Attendance Log/Management" && <div className="mx-auto max-w-[1500px]"><AttendanceManagement /></div>}
+            {activeSection !== "Dashboard" && activeSection !== "Employee Status Management" && activeSection !== "Attendance Log/Management" && <div className="mx-auto max-w-[1500px]"><SectionWorkspace section={activeSection} /></div>}
+          </main>
+        </div>
+      </div>
+      <EmployeeDrawer employee={selectedEmployee} onClose={() => setSelectedEmployee(null)} onEdit={(employee) => { setFormEmployee(employee); setSelectedEmployee(null); setOverviewFormOpen(true); }} />
+      <EmployeeFormDialog open={overviewFormOpen} employee={formEmployee} onClose={() => setOverviewFormOpen(false)} onSave={(draft) => { handleSaveEmployee(draft, formEmployee); setOverviewFormOpen(false); setFormEmployee(null); }} />
+    </div>
+  );
 }
