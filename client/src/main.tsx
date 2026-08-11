@@ -10,12 +10,13 @@ import "./index.css";
 
 const queryClient = new QueryClient();
 
-const redirectToLoginIfUnauthorized = (error: unknown) => {
+const redirectToLoginIfUnauthorized = (error: unknown, queryKey?: readonly unknown[]) => {
   if (typeof window === "undefined") return;
 
   const isUnauthorized = error instanceof Error && error.message === UNAUTHED_ERR_MSG;
+  const isEmployeeStatusQuery = JSON.stringify(queryKey ?? []).includes("employeeStatus");
 
-  if (!isUnauthorized) return;
+  if (!isUnauthorized || isEmployeeStatusQuery) return;
 
   startLogin();
 };
@@ -23,7 +24,7 @@ const redirectToLoginIfUnauthorized = (error: unknown) => {
 queryClient.getQueryCache().subscribe(event => {
   if (event.type === "updated" && event.action.type === "error") {
     const error = event.query.state.error;
-    redirectToLoginIfUnauthorized(error);
+    redirectToLoginIfUnauthorized(error, event.query.queryKey);
     console.error("[API Query Error]", error);
   }
 });

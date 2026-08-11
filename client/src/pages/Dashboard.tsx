@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { UNAUTHED_ERR_MSG } from "@shared/const";
 import { EmployeeDrawer } from "@/components/EmployeeDrawer";
 import { EmployeeFormDialog, type EmployeeDraft } from "@/components/EmployeeFormDialog";
 import type { PromotionDraft, TransferDraft } from "@/components/EmployeeWorkflowDialog";
@@ -15,6 +16,7 @@ import { employees as mockEmployees, type Employee, type RequestStatus, type Wor
 import { fetchEmployees } from "@/lib/api-client";
 import { getSectionFromPath, goToSection, type SectionLabel } from "@/lib/routes";
 import { trpc } from "@/lib/trpc";
+import { startLogin } from "@/const";
 import { AttendanceManagement } from "@/pages/AttendanceManagement";
 import { DashboardOverview } from "@/pages/DashboardOverview";
 import { EmployeeDirectory } from "@/pages/EmployeeDirectory";
@@ -35,12 +37,15 @@ export default function Dashboard() {
   const [formEmployee, setFormEmployee] = useState<Employee | null>(null);
   const employeeStatusEnabled = activeSection === "Employee Status Management";
   const employeeStatusUtils = trpc.useUtils();
-  const employeeStatusQuery = trpc.employeeStatus.listEmployees.useQuery(undefined, { enabled: employeeStatusEnabled });
-  const workflowRequestQuery = trpc.employeeStatus.listRequests.useQuery(undefined, { enabled: employeeStatusEnabled });
+  const retryEmployeeStatusQuery = (failureCount: number, error: unknown) => (error as { message?: string } | null)?.message !== UNAUTHED_ERR_MSG && failureCount < 2;
+  const employeeStatusQuery = trpc.employeeStatus.listEmployees.useQuery(undefined, { enabled: employeeStatusEnabled, retry: retryEmployeeStatusQuery });
+  const workflowRequestQuery = trpc.employeeStatus.listRequests.useQuery(undefined, { enabled: employeeStatusEnabled, retry: retryEmployeeStatusQuery });
   const createEmployeeMutation = trpc.employeeStatus.createEmployee.useMutation();
   const updateEmployeeMutation = trpc.employeeStatus.updateEmployee.useMutation();
   const createWorkflowMutation = trpc.employeeStatus.createRequest.useMutation();
   const decideWorkflowMutation = trpc.employeeStatus.decideRequest.useMutation();
+  const employeeStatusQueryError = employeeStatusQuery.error ?? workflowRequestQuery.error;
+  const requiresEmployeeStatusSignIn = (employeeStatusQueryError as { message?: string } | null)?.message === UNAUTHED_ERR_MSG;
 
   useEffect(() => {
     const syncRoute = () => setActiveSection(getSectionFromPath(window.location.pathname));
@@ -67,8 +72,8 @@ export default function Dashboard() {
   }, [workflowRequestQuery.data]);
 
   useEffect(() => {
-    if (employeeStatusEnabled && employeeStatusQuery.isError) toast.error("Employee Status Management database is unavailable.");
-  }, [employeeStatusEnabled, employeeStatusQuery.isError]);
+    if (employeeStatusEnabled && employeeStatusQuery.isError && !requiresEmployeeStatusSignIn) toast.error("Employee Status Management database is unavailable.");
+  }, [employeeStatusEnabled, employeeStatusQuery.isError, requiresEmployeeStatusSignIn]);
 
   const refreshEmployeeStatus = () => {
     void employeeStatusUtils.employeeStatus.listEmployees.invalidate();
@@ -160,8 +165,10 @@ export default function Dashboard() {
   };
 
   const handleNotify = () => toast("3 updates need your attention", { description: "Leave requests, onboarding, and a policy review are waiting." });
-  const employeeStatusError = employeeStatusQuery.isError || workflowRequestQuery.isError
-    ? "We could not load the persisted employee register. Refresh the page and try again."
+  const employeeStatusError = employeeStatusQueryError
+    ? requiresEmployeeStatusSignIn
+      ? "This workspace stores protected employee records. Sign in to view and manage the register."
+      : "We could not load the persisted employee register. Refresh the page and try again."
     : employeeStatusActionError;
 
   return (
@@ -172,7 +179,7 @@ export default function Dashboard() {
           <TopNav activeSection={activeSection} onMenuClick={() => setSidebarOpen(true)} search={search} onSearchChange={setSearch} onNotify={handleNotify} />
           <main className="px-5 py-7 lg:px-8 lg:py-9">
             {activeSection === "Dashboard" && <DashboardOverview employees={employees} isEmployeesLoading={isEmployeesLoading} directorySearch={directorySearch} onDirectorySearchChange={setDirectorySearch} onNavigate={handleNavigation} onCreateEmployee={() => { setFormEmployee(null); setOverviewFormOpen(true); }} onOpenProfile={setSelectedEmployee} />}
-            {activeSection === "Employee Status Management" && <div className="mx-auto max-w-[1500px]"><EmployeeDirectory employees={statusEmployees} isLoading={employeeStatusQuery.isLoading} errorMessage={employeeStatusError} searchQuery={directorySearch} onSearchChange={setDirectorySearch} onOpenProfile={setSelectedEmployee} onSaveEmployee={handleSaveEmployee} onTransferEmployee={handleTransferEmployee} onPromoteEmployee={handlePromoteEmployee} workflowRequests={statusWorkflowRequests} onUpdateWorkflowStatus={handleUpdateWorkflowStatus} /></div>}
+            {activeSection === "Employee Status Management" && <div className="mx-auto max-w-[1500px]"><EmployeeDirectory employees={statusEmployees} isLoading={employeeStatusQuery.isLoading} errorMessage={employeeStatusError} requiresSignIn={requiresEmployeeStatusSignIn} onSignIn={startLogin} searchQuery={directorySearch} onSearchChange={setDirectorySearch} onOpenProfile={setSelectedEmployee} onSaveEmployee={handleSaveEmployee} onTransferEmployee={handleTransferEmployee} onPromoteEmployee={handlePromoteEmployee} workflowRequests={statusWorkflowRequests} onUpdateWorkflowStatus={handleUpdateWorkflowStatus} /></div>}
             {activeSection === "Attendance Log/Management" && <div className="mx-auto max-w-[1500px]"><AttendanceManagement /></div>}
             {activeSection !== "Dashboard" && activeSection !== "Employee Status Management" && activeSection !== "Attendance Log/Management" && <div className="mx-auto max-w-[1500px]"><SectionWorkspace section={activeSection} /></div>}
           </main>

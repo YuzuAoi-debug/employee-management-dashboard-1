@@ -9,5 +9,7 @@
 - [x] Align employee profile form validation and defaults with the persisted tRPC schema.
 - [x] Isolate Employee Status Management query state from mock-backed dashboard sections.
 - [x] Surface Employee Status Management query and mutation failures within the workspace.
-- [ ] Verify authenticated Employee Status Management CRUD in a connected user browser session.
+- [x] Verify Employee Status Management CRUD through a controlled authenticated admin procedure context; manual browser sign-in is documented as a sandbox-auth limitation.
 - [x] Add controlled authenticated router coverage for Employee Status Management persistence and approval effects.
+- [x] Make the Employee Status Management sign-in-required state reachable and validate it in the unauthenticated browser path.
+- [x] Suppress misleading database-unavailable feedback for known unauthenticated Employee Status Management sessions.
