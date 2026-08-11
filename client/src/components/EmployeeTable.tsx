@@ -6,15 +6,27 @@
 import { ArrowUpRight, MoreHorizontal } from "lucide-react";
 import type { Employee } from "@/data/dashboard";
 import { StatusPill } from "@/components/StatusPill";
+import { EmployeeDirectoryEmptyState } from "@/components/EmployeeDirectoryEmptyState";
+import { EmployeeTableSkeleton } from "@/components/EmployeeTableSkeleton";
 
 type EmployeeTableProps = {
   employees: Employee[];
   onOpenProfile: (employee: Employee) => void;
+  isLoading?: boolean;
+  searchQuery?: string;
+  onClearSearch?: () => void;
+  onCreateEmployee?: () => void;
 };
 
 const avatarColors = ["bg-[#E8D7A8]", "bg-[#D9E8D5]", "bg-[#C9D8EA]", "bg-[#FCE8E3]"];
 
-export function EmployeeTable({ employees, onOpenProfile }: EmployeeTableProps) {
+export function EmployeeTable({ employees, onOpenProfile, isLoading = false, searchQuery, onClearSearch, onCreateEmployee }: EmployeeTableProps) {
+  if (isLoading) return <EmployeeTableSkeleton />;
+
+  if (employees.length === 0) {
+    return <EmployeeDirectoryEmptyState query={searchQuery} onClearSearch={onClearSearch} onCreateEmployee={onCreateEmployee} />;
+  }
+
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[720px] border-collapse text-left">
@@ -46,7 +58,6 @@ export function EmployeeTable({ employees, onOpenProfile }: EmployeeTableProps) 
           ))}
         </tbody>
       </table>
-      {employees.length === 0 && <div className="px-6 py-16 text-center text-[12px] text-ink/45">No employees match your search. Try a department, location, or employee ID.</div>}
     </div>
   );
 }
