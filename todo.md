@@ -1,8 +1,7 @@
-# Approval workflow and audit trail
+# Approval queue typography refinement
 
-- [x] Inspect the current transfer/promotion workflow and profile event contracts.
-- [x] Add typed approval request records with pending, approved, and rejected states.
-- [x] Add approval controls and request history to the Employee Status Management tab.
-- [x] Add promotion/transfer audit timeline events to the employee profile drawer.
-- [x] Verify state transitions, profile history, responsive behavior, and build output.
+- [x] Inspect the project font tokens and approval queue type classes.
+- [x] Normalize queue headings, labels, metadata, status tabs, and actions to the shared type system.
+- [x] Preserve readable hierarchy on desktop and mobile.
+- [x] Run checks and capture responsive QA.
 - [x] Save a checkpoint after validation.
