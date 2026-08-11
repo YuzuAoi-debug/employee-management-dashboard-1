@@ -5,6 +5,41 @@
 
 export type EmployeeStatus = "Active" | "On leave" | "Probation" | "Remote";
 export type WorkflowStatus = EmployeeStatus | "Pending" | "Approved" | "Rejected";
+export type RequestStatus = "Pending" | "Approved" | "Rejected";
+
+export type EmployeeAuditEvent = {
+  id: string;
+  requestId?: string;
+  type: "transfer" | "promotion";
+  status: RequestStatus;
+  date: string;
+  title: string;
+  detail: string;
+  actor: string;
+  decidedAt?: string;
+  decidedBy?: string;
+};
+
+export type WorkflowRequest = {
+  id: string;
+  type: "transfer" | "promotion";
+  employeeId: string;
+  employeeName: string;
+  status: RequestStatus;
+  requestedAt: string;
+  requestedBy: string;
+  effectiveDate: string;
+  summary: string;
+  reason?: string;
+  rationale?: string;
+  department?: string;
+  location?: string;
+  workMode?: Employee["workMode"];
+  role?: string;
+  payGrade?: string;
+  decidedAt?: string;
+  decidedBy?: string;
+};
 
 export type Employee = {
   id: string;
@@ -30,6 +65,7 @@ export type Employee = {
   lastReview: string;
   manager: string;
   workMode: "On-site" | "Hybrid" | "Remote";
+  auditTrail?: EmployeeAuditEvent[];
 };
 
 export const navigationSections = [
@@ -69,6 +105,10 @@ export const employees: Employee[] = [
     lastReview: "Mar 18, 2026",
     manager: "Maya Chen",
     workMode: "Hybrid",
+    auditTrail: [
+      { id: "AUD-1024-01", requestId: "WR-118", type: "promotion", status: "Approved", date: "Jun 11, 2026", title: "Promotion approved", detail: "Product Designer → Senior Product Designer · P5 · IC", actor: "Maya Chen", decidedAt: "Jun 11, 2026 · 09:20", decidedBy: "Maya Chen" },
+      { id: "AUD-1024-02", type: "transfer", status: "Approved", date: "Feb 12, 2023", title: "Joined Design · Lagos", detail: "Initial employee placement recorded.", actor: "People Ops" },
+    ],
   },
   {
     id: "EMP-1019",
@@ -94,6 +134,9 @@ export const employees: Employee[] = [
     lastReview: "Feb 11, 2026",
     manager: "Priya Raman",
     workMode: "Remote",
+    auditTrail: [
+      { id: "AUD-1019-01", requestId: "WR-117", type: "promotion", status: "Rejected", date: "Jun 07, 2026", title: "Promotion request declined", detail: "Senior Engineer → Staff Engineer · P7 · IC", actor: "Priya Raman", decidedAt: "Jun 07, 2026 · 11:05", decidedBy: "Maya Chen" },
+    ],
   },
   {
     id: "EMP-1042",
@@ -169,6 +212,9 @@ export const employees: Employee[] = [
     lastReview: "Apr 02, 2026",
     manager: "Noah Williams",
     workMode: "Hybrid",
+    auditTrail: [
+      { id: "AUD-1033-01", requestId: "WR-120", type: "transfer", status: "Pending", date: "Jun 17, 2026", title: "Transfer request submitted", detail: "Customer Success → People · Mexico City", actor: "Noah Williams" },
+    ],
   },
   {
     id: "EMP-1007",
@@ -195,6 +241,12 @@ export const employees: Employee[] = [
     manager: "Board",
     workMode: "Hybrid",
   },
+];
+
+export const initialWorkflowRequests: WorkflowRequest[] = [
+  { id: "WR-120", type: "transfer", employeeId: "EMP-1033", employeeName: "Sofia Alvarez", status: "Pending", requestedAt: "Jun 17, 2026 · 10:12", requestedBy: "Noah Williams", effectiveDate: "2026-06-24", department: "People", location: "Mexico City", workMode: "Hybrid", reason: "Rebalance employee relations and customer advocacy coverage.", summary: "Customer Success → People · Mexico City" },
+  { id: "WR-118", type: "promotion", employeeId: "EMP-1024", employeeName: "Amara Okafor", status: "Approved", requestedAt: "Jun 09, 2026 · 15:40", requestedBy: "Maya Chen", effectiveDate: "2026-07-01", role: "Senior Product Designer", payGrade: "P5 · IC", rationale: "Expanded design systems ownership and cross-functional scope.", summary: "Product Designer → Senior Product Designer · P5 · IC", decidedAt: "Jun 11, 2026 · 09:20", decidedBy: "Maya Chen" },
+  { id: "WR-117", type: "promotion", employeeId: "EMP-1019", employeeName: "Julian Laurent", status: "Rejected", requestedAt: "Jun 05, 2026 · 12:18", requestedBy: "Priya Raman", effectiveDate: "2026-07-01", role: "Staff Engineer", payGrade: "P7 · IC", rationale: "Role scope is not yet aligned to the Staff Engineer ladder.", summary: "Senior Engineer → Staff Engineer · P7 · IC", decidedAt: "Jun 07, 2026 · 11:05", decidedBy: "Maya Chen" },
 ];
 
 export type AttendanceEntry = {

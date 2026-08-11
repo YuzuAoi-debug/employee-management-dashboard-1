@@ -1,9 +1,8 @@
-# Employee workflow and filter enhancement
+# Approval workflow and audit trail
 
-- [x] Inspect the current directory actions, filter state, and employee update flow.
-- [x] Add transfer workflow dialog with target department, location, effective date, and reason.
-- [x] Add promotion workflow dialog with target role, pay grade, effective date, and rationale.
-- [x] Add department, status, work mode, location, and pay-grade filters with active chips.
-- [x] Preserve search, profile, edit, and pagination interactions across filtered results.
-- [x] Verify desktop/mobile workflows and build output.
+- [x] Inspect the current transfer/promotion workflow and profile event contracts.
+- [x] Add typed approval request records with pending, approved, and rejected states.
+- [x] Add approval controls and request history to the Employee Status Management tab.
+- [x] Add promotion/transfer audit timeline events to the employee profile drawer.
+- [x] Verify state transitions, profile history, responsive behavior, and build output.
 - [x] Save a checkpoint after validation.

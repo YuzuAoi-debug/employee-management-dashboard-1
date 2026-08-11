@@ -7,6 +7,7 @@
 import { ArrowUpRight, Home, Mail, MapPin, Phone, ShieldCheck, UserRound, X } from "lucide-react";
 import type { Employee } from "@/data/dashboard";
 import { StatusPill } from "@/components/StatusPill";
+import { EmployeeAuditTimeline } from "@/components/EmployeeAuditTimeline";
 
 type EmployeeDrawerProps = {
   employee: Employee | null;
@@ -29,6 +30,7 @@ export function EmployeeDrawer({ employee, onClose, onEdit }: EmployeeDrawerProp
         <ProfileSection eyebrow="Employment record" icon={<MapPin className="h-3.5 w-3.5" />}><div className="grid grid-cols-2 gap-x-5 gap-y-4"><Detail label="Joined Northstar" value={employee.joined} /><Detail label="Cost center" value={employee.costCenter} /><Detail label="Location" value={employee.location} /><Detail label="Probation" value={employee.probationEnd} /><Detail label="Last review" value={employee.lastReview} /><Detail label="Employee ID" value={employee.id} mono /></div></ProfileSection>
 
         <ProfileSection eyebrow="Tax & emergency" icon={<ShieldCheck className="h-3.5 w-3.5" />}><div className="grid grid-cols-2 gap-x-5 gap-y-4"><Detail label="Taxpayer ID" value={employee.taxpayerIdMasked} mono /><Detail label="Emergency contact" value={employee.emergencyContactName} /><Detail label="Relationship" value={employee.emergencyContactRelationship} /><Detail label="Emergency phone" value={employee.emergencyContactPhone} /></div><p className="mt-4 rounded-xl bg-butter/55 px-3 py-2.5 font-mono text-[9px] leading-relaxed text-[#8A6C2C]">Sensitive identifiers are masked in this workspace preview. Production access should be permissioned and audited.</p></ProfileSection>
+        <EmployeeAuditTimeline events={employee.auditTrail ?? []} />
 
         <button className="mt-8 flex w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 py-3 text-[12px] font-semibold text-white transition hover:bg-[#273B50]" onClick={() => onEdit ? onEdit(employee) : window.alert("Profile editing will connect to the employee API.")}>Edit employee record <ArrowUpRight className="h-3.5 w-3.5" /></button>
       </div>}
