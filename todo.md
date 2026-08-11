@@ -15,3 +15,9 @@
 - [x] Suppress misleading database-unavailable feedback for known unauthenticated Employee Status Management sessions.
 - [x] Prevent repeat approval or rejection submissions for already-decided workflow requests.
 - [x] Add regression coverage for repeat workflow decision attempts and validate the correction.
+- [x] Review the existing Attendance Log/Management workspace and identify reusable calendar and table components.
+- [x] Build a clickable attendance calendar with month navigation and date-level attendance status signals.
+- [x] Show a selected-day per-employee attendance ledger with clear status, time, and work-mode details.
+- [x] Validate the responsive attendance calendar interaction and save a checkpoint.
+- [x] Include the attendance calendar data regression test in the standard Vitest test scope.
+- [x] Save a checkpoint covering the Attendance Log/Management calendar enhancement.
