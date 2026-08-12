@@ -3,8 +3,8 @@
  * Calendar selection should make the daily employee ledger immediate and calm.
  */
 
-import { AlertTriangle, ArrowRightLeft, BookOpenCheck, CalendarClock, CalendarDays, Check, Clock3, FileCheck2, Plus, ShieldAlert, UserRoundPlus, UsersRound, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { AlertTriangle, ArrowLeft, ArrowRight, ArrowRightLeft, BookOpenCheck, CalendarClock, CalendarDays, Check, Clock3, FileCheck2, Keyboard, Plus, ShieldAlert, UserRoundPlus, UsersRound, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Calendar } from "@/components/ui/calendar";
 import { DataTable, type DataColumn } from "@/components/DataTable";
@@ -17,6 +17,7 @@ import { getAssignment, getShiftAssignmentSummary, getShiftCoverage, initialShif
 import { filterDailyShiftRoster, getDailyShiftRoster, type DailyShiftRosterRow } from "@/lib/shift-roster";
 import { filterLeaveApplications, summarizeLeaveApplications, type LeaveStatusFilter } from "@/lib/leave-management";
 import { filterShiftProtocols, shiftProtocols, type ShiftProtocol, type ShiftProtocolStatus } from "@/lib/shift-protocols";
+import { isAttendanceShortcutInputTarget, resolveAttendanceShortcut } from "@/lib/attendance-shortcuts";
 
 type AttendanceTab = "Daily Log" | "Attendance Log" | "Shift Management" | "Shift Roster" | "Leave Management" | "Shift Protocols";
 const tabs: AttendanceTab[] = ["Daily Log", "Attendance Log", "Shift Management", "Shift Roster", "Leave Management", "Shift Protocols"];
@@ -52,7 +53,10 @@ export function AttendanceManagement() {
   const [calendarMonth, setCalendarMonth] = useState<Date>(initialCalendarDate);
   const [leaveState, setLeaveState] = useState<Record<string, LeaveApplication["status"]>>(() => Object.fromEntries(leaveApplications.map((item) => [item.id, item.status])));
   const [shiftAssignments, setShiftAssignments] = useState<ShiftAssignment[]>(initialShiftAssignments);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const filteredAttendance = useMemo(() => attendanceEntries.filter((entry) => [entry.name, entry.employeeId, entry.logType].some((field) => field.toLowerCase().includes(query.toLowerCase()))), [query]);
+  const pendingLeaveCount = useMemo(() => leaveApplications.filter((application) => (leaveState[application.id] ?? application.status) === "Pending").length, [leaveState]);
+  const coverageGapCount = useMemo(() => getShiftCoverage(shiftAssignments).filter((item) => item.status === "Gap").length, [shiftAssignments]);
 
   const dailyColumns: DataColumn<AttendanceEntry>[] = [
     { id: "name", label: "Employee", sortable: true, sortValue: (row) => row.name, render: (row) => <div><p className="font-semibold text-ink">{row.name}</p><p className="mt-1 font-mono text-[9px] text-ink/35">{row.employeeId}</p></div> },
@@ -74,11 +78,46 @@ export function AttendanceManagement() {
     window.history.replaceState({}, "", url);
   };
 
-  return <section className="space-y-7"><SectionHeader eyebrow="Attendance log / management" title="Presence & leave" description="Move between date-led attendance records, daily logs, shift controls, roster planning, leave approvals, and protocol templates." action={<button type="button" onClick={() => toast.info("New attendance event form is ready for API wiring.")} className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[11px] font-semibold text-white transition hover:bg-[#273B50]"><Plus className="h-3.5 w-3.5" /> New record</button>} />
-    <div className="-mx-1 flex gap-1 overflow-x-auto pb-1">{tabs.map((tab) => <button key={tab} type="button" onClick={() => selectTab(tab)} className={`whitespace-nowrap rounded-xl px-3 py-2 text-[10px] font-semibold transition ${activeTab === tab ? "bg-ink text-white" : "text-ink/45 hover:bg-white hover:text-ink"}`}>{tab}</button>)}</div>
+  const announceNewRecord = () => toast.info("New attendance event form is ready for API wiring.");
+  const moveSelectedDate = (offset: number) => {
+    const nextDate = new Date(selectedDate);
+    nextDate.setDate(nextDate.getDate() + offset);
+    setSelectedDate(nextDate);
+    setCalendarMonth(nextDate);
+  };
+  const resetSelectedDate = () => {
+    setSelectedDate(initialCalendarDate);
+    setCalendarMonth(initialCalendarDate);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || isAttendanceShortcutInputTarget(event.target instanceof HTMLElement ? event.target : null)) return;
+      const action = resolveAttendanceShortcut(event.key, activeTab);
+      if (!action) return;
+      event.preventDefault();
+      if (action.type === "select-tab") {
+        const tab = tabs[action.index];
+        if (tab) selectTab(tab);
+      } else if (action.type === "open-shortcuts") setIsShortcutsOpen(true);
+      else if (action.type === "new-record") announceNewRecord();
+      else if (action.type === "previous-date") moveSelectedDate(-1);
+      else if (action.type === "next-date") moveSelectedDate(1);
+      else if (action.type === "reset-date") resetSelectedDate();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeTab, selectedDate]);
+
+  return <section className="space-y-5"><SectionHeader eyebrow="Attendance log / management" title="Presence & leave" description="Move between date-led attendance records, daily logs, shift controls, roster planning, leave approvals, and protocol templates." action={<div className="flex items-center gap-2"><button type="button" onClick={() => setIsShortcutsOpen(true)} aria-label="Open attendance keyboard shortcuts" className="inline-flex h-10 items-center gap-2 rounded-xl border border-line bg-white px-3 text-[10px] font-semibold text-ink/60 transition hover:border-ink/20 hover:text-ink"><Keyboard className="h-3.5 w-3.5 text-persimmon" /><span className="hidden sm:inline">Shortcuts</span><kbd className="rounded border border-line bg-fog px-1.5 py-0.5 font-mono text-[9px] text-ink/45">?</kbd></button><button type="button" onClick={announceNewRecord} aria-keyshortcuts="n" className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[11px] font-semibold text-white transition hover:bg-[#273B50]"><Plus className="h-3.5 w-3.5" /> New record</button></div>} />
+    <div className="-mx-1 flex gap-1 overflow-x-auto pb-1">{tabs.map((tab, index) => <button key={tab} type="button" onClick={() => selectTab(tab)} title={`Shortcut: ${index + 1}`} aria-keyshortcuts={`${index + 1}`} className={`whitespace-nowrap rounded-xl px-3 py-2 text-[10px] font-semibold transition ${activeTab === tab ? "bg-ink text-white" : "text-ink/45 hover:bg-white hover:text-ink"}`}>{tab}</button>)}</div>
+    <section className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white/80 px-3 py-2.5 shadow-card"><span className="mr-1 inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-ink/38"><Keyboard className="h-3 w-3 text-persimmon" /> Quick actions</span><button type="button" onClick={() => { selectTab("Attendance Log"); resetSelectedDate(); }} className="rounded-lg bg-fog px-2.5 py-1.5 text-[10px] font-semibold text-ink/65 transition hover:bg-mint hover:text-[#50715E]">Today’s register</button><button type="button" onClick={() => selectTab("Leave Management")} className="rounded-lg bg-fog px-2.5 py-1.5 text-[10px] font-semibold text-ink/65 transition hover:bg-butter hover:text-[#806A2E]">Review {pendingLeaveCount} pending leave</button><button type="button" onClick={() => selectTab("Shift Management")} className="rounded-lg bg-fog px-2.5 py-1.5 text-[10px] font-semibold text-ink/65 transition hover:bg-[#FCE8E4] hover:text-persimmon">Resolve {coverageGapCount} coverage gap{coverageGapCount === 1 ? "" : "s"}</button><button type="button" onClick={() => setIsShortcutsOpen(true)} className="ml-auto rounded-lg px-2.5 py-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-ink/42 transition hover:bg-fog hover:text-ink">All shortcuts <span className="ml-1 text-persimmon">?</span></button></section>
     {activeTab === "Attendance Log" ? <AttendanceCalendarLog selectedDate={selectedDate} calendarMonth={calendarMonth} onDateSelect={setSelectedDate} onMonthChange={setCalendarMonth} /> : activeTab === "Daily Log" ? <DailyLogPanel query={query} onQueryChange={setQuery} rows={filteredAttendance} columns={dailyColumns} /> : activeTab === "Shift Management" ? <ShiftManagementPanel assignments={shiftAssignments} onAssignmentsChange={setShiftAssignments} /> : activeTab === "Shift Roster" ? <ShiftRosterPanel assignments={shiftAssignments} onOpenShiftManagement={() => selectTab("Shift Management")} /> : activeTab === "Leave Management" ? <LeaveManagementPanel leaveState={leaveState} onLeaveStateChange={setLeaveState} /> : <ShiftProtocolsPanel onOpenShiftManagement={() => selectTab("Shift Management")} />}
+    <Dialog open={isShortcutsOpen} onOpenChange={setIsShortcutsOpen}><DialogContent className="border-line bg-fog p-0 sm:max-w-[520px]"><DialogHeader className="border-b border-line px-6 py-5"><p className="font-mono text-[9px] uppercase tracking-[0.15em] text-ink/38">Faster attendance operations</p><DialogTitle className="font-display text-[24px] tracking-[-0.05em] text-ink">Keyboard shortcuts</DialogTitle><DialogDescription className="text-[11px] leading-relaxed text-ink/52">Shortcuts work outside text fields, selects, and text areas so ordinary data entry is never interrupted.</DialogDescription></DialogHeader><div className="space-y-2 px-6 py-5"><ShortcutRow keys="1–6" label="Move between attendance subtabs" /><ShortcutRow keys="N" label="Start a new attendance record" /><ShortcutRow keys="?" label="Open this shortcut guide" /><ShortcutRow keys="← / →" label="Previous or next date in Attendance Log" detail="Attendance Log only" /><ShortcutRow keys="G" label="Return to the default daily register" detail="Attendance Log only" /></div><DialogFooter className="border-t border-line px-6 py-4"><button type="button" onClick={() => setIsShortcutsOpen(false)} className="rounded-xl bg-ink px-4 py-2.5 text-[11px] font-semibold text-white transition hover:bg-[#273B50]">Done</button></DialogFooter></DialogContent></Dialog>
   </section>;
 }
+
+function ShortcutRow({ keys, label, detail }: { keys: string; label: string; detail?: string }) { return <div className="flex items-center justify-between gap-4 rounded-xl border border-line bg-white px-3 py-3"><div><p className="text-[11px] font-semibold text-ink">{label}</p>{detail ? <p className="mt-1 text-[10px] text-ink/42">{detail}</p> : null}</div><kbd className="shrink-0 rounded-lg border border-line bg-fog px-2.5 py-1.5 font-mono text-[10px] font-semibold text-ink/60">{keys}</kbd></div>; }
 
 function DailyLogPanel({ query, onQueryChange, rows, columns }: { query: string; onQueryChange: (value: string) => void; rows: AttendanceEntry[]; columns: DataColumn<AttendanceEntry>[] }) {
   return <div className="space-y-4"><div className="grid gap-3 sm:grid-cols-3"><MetricCard icon={<Clock3 className="h-4 w-4 text-persimmon" />} label="Present today" value="218" /><MetricCard icon={<CalendarDays className="h-4 w-4 text-[#50715E]" />} label="Open leave requests" value="03" /><MetricCard icon={<UsersRound className="h-4 w-4 text-[#50708E]" />} label="Attendance rate" value="87.9%" /></div><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="font-display text-[17px] font-semibold tracking-[-0.045em]">Daily log</h2><p className="mt-1 text-[11px] text-ink/42">Name, ID, log type, timestamp, work duration, and pay adjustments.</p></div><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Search attendance records" className="rounded-xl border border-line bg-white px-3 py-2.5 text-[11px] outline-none shadow-card focus:border-ink/30 sm:w-[250px]" /></div><DataTable rows={rows} columns={columns} getRowId={(row) => row.id} pageSize={5} emptyLabel="No attendance records match this search." /></div>;

@@ -40,3 +40,7 @@
 - [x] Build a responsive Shift Protocols library with search, template detail, and practical workflow actions.
 - [x] Add regression coverage and validate both completed subtabs on desktop and mobile.
 - [x] Save a checkpoint covering the completed Leave Management and Shift Protocols workflows.
+- [x] Audit the Attendance Log/Management subtabs for the most frequent navigation, review, and scheduling actions.
+- [x] Add discoverable keyboard navigation and context-aware quick actions that avoid unnecessary clicks.
+- [x] Add regression coverage and validate Attendance Log/Management shortcuts on desktop and mobile.
+- [x] Save a checkpoint covering the Attendance Log/Management quality-of-life improvements.
