@@ -49,3 +49,9 @@
 - [x] Replace Attendance Log/Management mock actions with persisted tRPC queries and mutations while retaining the existing UX.
 - [x] Add backend persistence coverage, verify schema and protected flows, then run full validation.
 - [x] Save a checkpoint covering the completed Attendance Log/Management backend integration.
+- [x] Audit the persisted Shift Protocols subtab for incomplete management, review, and feedback interactions.
+- [x] Complete any missing Shift Protocols actions and clear persisted workflow feedback.
+- [x] Add regression coverage and validate the completed Shift Protocols subtab on desktop and mobile.
+- [ ] Save a checkpoint covering the finalized Shift Protocols workflow.
+- [x] Replace the Shift Protocols mock fallback with explicit loading, error, and empty states for persisted protocol data.
+- [x] Add visible in-flight feedback for Shift Protocol review and status mutations.

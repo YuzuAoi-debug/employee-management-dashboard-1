@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
   decideAttendanceLeaveRequest,
+  createAttendanceShiftProtocol,
   listAttendanceDailyLogs,
   listAttendanceLeaveRequests,
   listAttendanceShiftProtocols,
@@ -64,6 +65,18 @@ export const attendanceManagementRouter = router({
   }),
   updateProtocolStatus: adminProcedure.input(z.object({ protocolId: z.string().trim().min(1).max(48), status: z.enum(["Active", "Draft"]) })).mutation(async ({ input }) => {
     try { return await updateAttendanceShiftProtocol(input.protocolId, input.status); } catch (error) { serviceError(error); }
+  }),
+  createProtocol: adminProcedure.input(z.object({
+    name: z.string().trim().min(3).max(180),
+    audience: z.string().trim().min(3).max(160),
+    cadence: z.string().trim().min(3).max(120),
+    owner: z.string().trim().min(2).max(160),
+    gracePeriod: z.string().trim().min(2).max(80),
+    escalation: z.string().trim().min(3).max(240),
+    description: z.string().trim().min(8).max(5000),
+    checklist: z.array(z.string().trim().min(2).max(500)).min(1).max(12),
+  })).mutation(async ({ input }) => {
+    try { return await createAttendanceShiftProtocol(input); } catch (error) { serviceError(error); }
   }),
   reviewProtocol: adminProcedure.input(z.object({ protocolId: z.string().trim().min(1).max(48) })).mutation(async ({ input, ctx }) => {
     try { return await reviewAttendanceShiftProtocol(input.protocolId, ctx.user.name); } catch (error) { serviceError(error); }

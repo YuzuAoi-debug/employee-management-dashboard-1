@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
-import { attendanceDailyRecords, attendanceLeaveRequests, attendanceProtocolReviews, attendanceShiftAssignments, employeeProfiles } from "../drizzle/schema";
+import { attendanceDailyRecords, attendanceLeaveRequests, attendanceProtocolReviews, attendanceShiftAssignments, attendanceShiftProtocols, employeeProfiles } from "../drizzle/schema";
 import { getDb } from "./db";
 import type { TrpcContext } from "./_core/context";
 import { appRouter } from "./routers";
@@ -22,6 +22,7 @@ const verificationUser: AuthenticatedUser = {
 const context: TrpcContext = { user: verificationUser, req: { protocol: "https", headers: {} } as TrpcContext["req"], res: {} as TrpcContext["res"] };
 let verificationEmployeeId: string | undefined;
 let verificationLeaveCode: string | undefined;
+let verificationProtocolCode: string | undefined;
 
 afterAll(async () => {
   if (!verificationEmployeeId) return;
@@ -33,6 +34,11 @@ afterAll(async () => {
   await db.delete(attendanceShiftAssignments).where(and(eq(attendanceShiftAssignments.employeeProfileId, profile.id), eq(attendanceShiftAssignments.shiftDate, "2026-07-07")));
   if (verificationLeaveCode) await db.delete(attendanceLeaveRequests).where(eq(attendanceLeaveRequests.requestCode, verificationLeaveCode));
   await db.delete(attendanceProtocolReviews).where(eq(attendanceProtocolReviews.reviewedBy, verificationUser.name));
+  if (verificationProtocolCode) {
+    const [protocol] = await db.select().from(attendanceShiftProtocols).where(eq(attendanceShiftProtocols.protocolCode, verificationProtocolCode)).limit(1);
+    if (protocol) await db.delete(attendanceProtocolReviews).where(eq(attendanceProtocolReviews.protocolId, protocol.id));
+    await db.delete(attendanceShiftProtocols).where(eq(attendanceShiftProtocols.protocolCode, verificationProtocolCode));
+  }
 });
 
 describe("Attendance Log/Management authenticated persistence", () => {
@@ -72,5 +78,25 @@ describe("Attendance Log/Management authenticated persistence", () => {
     expect(updatedProtocols.find(item => item.id === protocol.id)?.status).toBe("Draft");
     const review = await caller.attendanceManagement.reviewProtocol({ protocolId: protocol.id });
     expect(review.protocolId).toBe(protocol.id);
+    expect(review.reviewCount).toBeGreaterThan(0);
+
+    const createdProtocol = await caller.attendanceManagement.createProtocol({
+      name: "Verification weekend handover",
+      audience: "Support leads",
+      cadence: "Every weekend opening",
+      owner: "Attendance Verification",
+      gracePeriod: "15 minutes",
+      escalation: "Escalate coverage gaps to the duty manager.",
+      description: "Controlled protocol authoring verification for the persisted Shift Protocols workflow.",
+      checklist: ["Confirm weekend coverage", "Assign the handover owner"],
+    });
+    verificationProtocolCode = createdProtocol.id;
+    expect(createdProtocol).toMatchObject({ name: "Verification weekend handover", status: "Draft", reviewCount: 0, lastReviewedAt: null });
+
+    const createdReview = await caller.attendanceManagement.reviewProtocol({ protocolId: createdProtocol.id });
+    expect(createdReview).toMatchObject({ protocolId: createdProtocol.id, reviewCount: 1 });
+    const persistedProtocol = (await caller.attendanceManagement.listProtocols()).find(item => item.id === createdProtocol.id);
+    expect(persistedProtocol?.reviewCount).toBe(1);
+    expect(persistedProtocol?.lastReviewedAt).toBeInstanceOf(Date);
   }, 75_000);
 });

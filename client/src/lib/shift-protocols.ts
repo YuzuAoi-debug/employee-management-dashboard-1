@@ -12,6 +12,8 @@ export type ShiftProtocol = {
   escalation: string;
   description: string;
   checklist: string[];
+  reviewCount: number;
+  lastReviewedAt: Date | null;
 };
 
 export const shiftProtocols: ShiftProtocol[] = [
@@ -27,6 +29,8 @@ export const shiftProtocols: ShiftProtocol[] = [
     escalation: "Notify the shift owner after two missed check-ins.",
     description: "Maintains a reliable collaboration window across office and hybrid teams.",
     checklist: ["Confirm coverage by 08:45", "Log late arrivals after the grace period", "Hand off live issues to the on-call owner"],
+    reviewCount: 0,
+    lastReviewedAt: null,
   },
   {
     id: "PROTO-FLEX",
@@ -40,6 +44,8 @@ export const shiftProtocols: ShiftProtocol[] = [
     escalation: "Escalate uncovered customer queues to Regional Operations.",
     description: "Protects customer coverage while allowing flexible start times for hybrid teams.",
     checklist: ["Confirm customer-queue owner", "Record availability exceptions", "Escalate unfilled coverage before 09:00"],
+    reviewCount: 0,
+    lastReviewedAt: null,
   },
   {
     id: "PROTO-EUR",
@@ -53,6 +59,8 @@ export const shiftProtocols: ShiftProtocol[] = [
     escalation: "Route unresolved handovers to the engineering duty lead.",
     description: "Defines a concise daily handover between remote Europe and follow-the-sun teams.",
     checklist: ["Publish the handover note", "Confirm incident owner", "Close or escalate outstanding blockers"],
+    reviewCount: 0,
+    lastReviewedAt: null,
   },
   {
     id: "PROTO-COV",
@@ -66,6 +74,8 @@ export const shiftProtocols: ShiftProtocol[] = [
     escalation: "Escalate to the coverage manager if no replacement is assigned.",
     description: "Sets the on-call rhythm and escalation path for high-priority customer coverage.",
     checklist: ["Verify standby contact", "Confirm break coverage", "Escalate missed handoff within 15 minutes"],
+    reviewCount: 0,
+    lastReviewedAt: null,
   },
 ];
 

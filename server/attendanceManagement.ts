@@ -218,7 +218,50 @@ export async function listAttendanceShiftProtocols() {
   await ensureAttendanceSeeds();
   const db = await requireDatabase();
   const rows = await db.select().from(attendanceShiftProtocols).orderBy(asc(attendanceShiftProtocols.name));
-  return rows.map(protocol => ({ id: protocol.protocolCode, name: protocol.name, audience: protocol.audience, cadence: protocol.cadence, owner: protocol.owner, gracePeriod: protocol.gracePeriod, escalation: protocol.escalation, description: protocol.description, checklist: JSON.parse(protocol.checklistJson) as string[], status: protocolStatusToClient[protocol.status] }));
+  const reviews = await db.select().from(attendanceProtocolReviews);
+  return rows.map((protocol) => {
+    const protocolReviews = reviews
+      .filter((review) => review.protocolId === protocol.id)
+      .sort((first, second) => second.reviewedAt.getTime() - first.reviewedAt.getTime());
+    return {
+      id: protocol.protocolCode,
+      code: protocol.protocolCode.toUpperCase(),
+      name: protocol.name,
+      audience: protocol.audience,
+      cadence: protocol.cadence,
+      owner: protocol.owner,
+      gracePeriod: protocol.gracePeriod,
+      escalation: protocol.escalation,
+      description: protocol.description,
+      checklist: JSON.parse(protocol.checklistJson) as string[],
+      status: protocolStatusToClient[protocol.status],
+      reviewCount: protocolReviews.length,
+      lastReviewedAt: protocolReviews[0]?.reviewedAt ?? null,
+    };
+  });
+}
+
+export async function createAttendanceShiftProtocol(input: { name: string; audience: string; cadence: string; owner: string; gracePeriod: string; escalation: string; description: string; checklist: string[] }) {
+  await ensureAttendanceSeeds();
+  const db = await requireDatabase();
+  const checklist = input.checklist.map((item) => item.trim()).filter(Boolean);
+  if (!checklist.length) throw new Error("A shift protocol needs at least one checklist item");
+  const protocolCode = `protocol-${nanoid(10).toLowerCase()}`;
+  await db.insert(attendanceShiftProtocols).values({
+    protocolCode,
+    name: input.name.trim(),
+    audience: input.audience.trim(),
+    cadence: input.cadence.trim(),
+    owner: input.owner.trim(),
+    gracePeriod: input.gracePeriod.trim(),
+    escalation: input.escalation.trim(),
+    description: input.description.trim(),
+    checklistJson: JSON.stringify(checklist),
+    status: "draft",
+  });
+  const created = (await listAttendanceShiftProtocols()).find((protocol) => protocol.id === protocolCode);
+  if (!created) throw new Error("Shift protocol could not be created");
+  return created;
 }
 
 export async function updateAttendanceShiftProtocol(protocolId: string, status: ProtocolStatus) {
@@ -236,5 +279,7 @@ export async function reviewAttendanceShiftProtocol(protocolId: string, reviewer
   const [protocol] = await db.select().from(attendanceShiftProtocols).where(eq(attendanceShiftProtocols.protocolCode, protocolId)).limit(1);
   if (!protocol) throw new Error("Shift protocol was not found");
   await db.insert(attendanceProtocolReviews).values({ reviewCode: `REVIEW-${nanoid(10)}`, protocolId: protocol.id, reviewedBy: actorName(reviewer) });
-  return { protocolId, reviewedAt: new Date() };
+  const reviews = await db.select().from(attendanceProtocolReviews).where(eq(attendanceProtocolReviews.protocolId, protocol.id));
+  const lastReviewedAt = reviews.reduce<Date | null>((latest, review) => !latest || review.reviewedAt > latest ? review.reviewedAt : latest, null);
+  return { protocolId, reviewCount: reviews.length, lastReviewedAt };
 }
