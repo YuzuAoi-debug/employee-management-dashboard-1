@@ -64,7 +64,7 @@
 - [x] Define Payroll Management tabs, shared payroll models, and operational interaction patterns.
 - [x] Build responsive Payroll Management tab interfaces, records, and practical workflows.
 - [x] Add payroll regression coverage and validate the completed tabs on desktop and mobile.
-- [ ] Save a checkpoint covering the completed Payroll Management workflow.
+- [x] Save a checkpoint covering the completed Payroll Management workflow.
 - [x] Add stateful Payroll Management workflow regression coverage for structure creation, reassignment, posting, declaration verification, and salary-slip selection.
 - [x] Validate the remaining Payroll Management tabs on desktop and mobile: assignments, payroll entries, tax slabs, and tax declarations.
 - [x] Re-run the full type, test, and production-build validation after the interaction-level Payroll Management workflow coverage passes.
