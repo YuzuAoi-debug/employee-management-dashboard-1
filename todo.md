@@ -31,3 +31,7 @@
 - [x] Complete any outstanding Shift Management interaction and feedback gaps identified in the audit.
 - [x] Validate the finished Shift Management workspace on desktop and mobile and save a final checkpoint.
 - [x] Save a final checkpoint for the completed Shift Management workflow.
+- [x] Review the Shift Roster placeholder and identify reusable Shift Management data and controls.
+- [x] Build a responsive Shift Roster view with roster filtering, day-level staffing visibility, and useful roster actions.
+- [x] Add regression coverage and validate the finished Shift Roster subtab on desktop and mobile.
+- [x] Save a checkpoint covering the completed Shift Roster workflow.
