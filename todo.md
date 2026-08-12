@@ -59,4 +59,4 @@
 - [x] Complete backend persistence and frontend tRPC wiring for all identified attendance subtab gaps.
 - [x] Add authenticated regression coverage for every persisted attendance workflow and run type, test, and build validation.
 - [x] Replace the Leave Management authoring placeholder with a persisted create-leave dialog, validation, and mutation feedback.
-- [ ] Save a checkpoint covering the fully verified Attendance Log/Management backend.
+- [x] Save a checkpoint covering the fully verified Attendance Log/Management backend.
