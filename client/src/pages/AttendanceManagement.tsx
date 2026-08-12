@@ -18,6 +18,7 @@ import { filterDailyShiftRoster, getDailyShiftRoster, type DailyShiftRosterRow }
 import { filterLeaveApplications, summarizeLeaveApplications, type LeaveStatusFilter } from "@/lib/leave-management";
 import { filterShiftProtocols, shiftProtocols, type ShiftProtocol, type ShiftProtocolStatus } from "@/lib/shift-protocols";
 import { isAttendanceShortcutInputTarget, resolveAttendanceShortcut } from "@/lib/attendance-shortcuts";
+import { trpc } from "@/lib/trpc";
 
 type AttendanceTab = "Daily Log" | "Attendance Log" | "Shift Management" | "Shift Roster" | "Leave Management" | "Shift Protocols";
 const tabs: AttendanceTab[] = ["Daily Log", "Attendance Log", "Shift Management", "Shift Roster", "Leave Management", "Shift Protocols"];
@@ -46,17 +47,111 @@ function formatSelectedDate(date: Date) {
   return date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 }
 
+function toAttendanceDate(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function toLeaveApplication(row: { id: string; employeeId: string; employee: string; type: string; schedule: string; remaining: number; status: LeaveApplication["status"] }): LeaveApplication {
+  return { id: row.id, name: row.employee, employeeId: row.employeeId, leaveType: row.type, schedule: row.schedule, remaining: row.remaining, status: row.status };
+}
+
+function toShiftProtocol(row: Omit<ShiftProtocol, "code"> & { id: string }): ShiftProtocol {
+  return { ...row, code: row.id.replace("PROTO-", "") };
+}
+
+function toDailyAttendanceLog(row: { id: string; employeeId: string; employee: string; status: DailyAttendanceLog["status"]; workMode: string; checkIn: string; checkOut: string; duration: string; note: string }): DailyAttendanceLog {
+  const employee = employees.find((item) => item.id === row.employeeId);
+  return {
+    id: row.id,
+    employeeId: row.employeeId,
+    name: row.employee,
+    initials: employee?.initials ?? row.employee.split(" ").map((part) => part[0]).join(""),
+    department: employee?.department ?? "People Operations",
+    status: row.status,
+    workMode: row.workMode as DailyAttendanceLog["workMode"],
+    checkIn: row.checkIn,
+    checkOut: row.checkOut,
+    duration: row.duration,
+    note: row.note,
+  };
+}
+
 export function AttendanceManagement() {
   const [activeTab, setActiveTab] = useState<AttendanceTab>(getInitialAttendanceTab);
   const [query, setQuery] = useState("");
   const [selectedDate, setSelectedDate] = useState<Date>(initialCalendarDate);
   const [calendarMonth, setCalendarMonth] = useState<Date>(initialCalendarDate);
+  const [isRecordOpen, setIsRecordOpen] = useState(false);
+  const [recordDraft, setRecordDraft] = useState({ employeeId: employees[0].id, status: "Present" as const, workMode: "On-site" as const, checkIn: "09:00", checkOut: "17:30", duration: "8h 30m", note: "" });
   const [leaveState, setLeaveState] = useState<Record<string, LeaveApplication["status"]>>(() => Object.fromEntries(leaveApplications.map((item) => [item.id, item.status])));
   const [shiftAssignments, setShiftAssignments] = useState<ShiftAssignment[]>(initialShiftAssignments);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
-  const filteredAttendance = useMemo(() => attendanceEntries.filter((entry) => [entry.name, entry.employeeId, entry.logType].some((field) => field.toLowerCase().includes(query.toLowerCase()))), [query]);
-  const pendingLeaveCount = useMemo(() => leaveApplications.filter((application) => (leaveState[application.id] ?? application.status) === "Pending").length, [leaveState]);
+  const utils = trpc.useUtils();
+  const selectedDateKey = toAttendanceDate(selectedDate);
+  const dailyLogsQuery = trpc.attendanceManagement.listDailyLogs.useQuery({ date: selectedDateKey });
+  const leaveRequestsQuery = trpc.attendanceManagement.listLeaveRequests.useQuery();
+  const shiftWorkspaceQuery = trpc.attendanceManagement.listShiftWorkspace.useQuery();
+  const protocolsQuery = trpc.attendanceManagement.listProtocols.useQuery();
+  const persistedLeaveApplications = useMemo(() => leaveRequestsQuery.data?.map(toLeaveApplication) ?? leaveApplications, [leaveRequestsQuery.data]);
+  const persistedEntries = useMemo(() => (dailyLogsQuery.data ?? []).map((row) => ({ id: row.id, name: row.employee, employeeId: row.employeeId, logType: row.checkIn === "—" ? "Break" : "Clock in", timestamp: `${row.checkIn} · ${row.status}`, workDuration: row.duration, payAdjustment: "None" })) as AttendanceEntry[], [dailyLogsQuery.data]);
+  const filteredAttendance = useMemo(() => (persistedEntries.length ? persistedEntries : attendanceEntries).filter((entry) => [entry.name, entry.employeeId, entry.logType].some((field) => field.toLowerCase().includes(query.toLowerCase()))), [persistedEntries, query]);
+  const pendingLeaveCount = useMemo(() => persistedLeaveApplications.filter((application) => (leaveState[application.id] ?? application.status) === "Pending").length, [persistedLeaveApplications, leaveState]);
   const coverageGapCount = useMemo(() => getShiftCoverage(shiftAssignments).filter((item) => item.status === "Gap").length, [shiftAssignments]);
+
+  useEffect(() => {
+    if (leaveRequestsQuery.data) setLeaveState(Object.fromEntries(persistedLeaveApplications.map((item) => [item.id, item.status])));
+  }, [leaveRequestsQuery.data, persistedLeaveApplications]);
+
+  useEffect(() => {
+    if (shiftWorkspaceQuery.data) setShiftAssignments(shiftWorkspaceQuery.data.assignments as ShiftAssignment[]);
+  }, [shiftWorkspaceQuery.data]);
+
+  const decideLeaveMutation = trpc.attendanceManagement.decideLeave.useMutation({
+    onSuccess: (rows) => {
+      setLeaveState(Object.fromEntries(rows.map((row) => [row.id, row.status])));
+      void utils.attendanceManagement.listLeaveRequests.invalidate();
+      toast.success("Leave decision recorded.");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const saveShiftMutation = trpc.attendanceManagement.saveShiftAssignment.useMutation({
+    onSuccess: (workspace) => {
+      setShiftAssignments(workspace.assignments as ShiftAssignment[]);
+      void utils.attendanceManagement.listShiftWorkspace.invalidate();
+      toast.success("Shift assignment saved.");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const removeShiftMutation = trpc.attendanceManagement.removeShiftAssignment.useMutation({
+    onSuccess: (workspace) => {
+      setShiftAssignments(workspace.assignments as ShiftAssignment[]);
+      void utils.attendanceManagement.listShiftWorkspace.invalidate();
+      toast.info("Shift assignment cleared.");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const updateProtocolMutation = trpc.attendanceManagement.updateProtocolStatus.useMutation({
+    onSuccess: () => {
+      void utils.attendanceManagement.listProtocols.invalidate();
+      toast.success("Protocol status updated.");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const reviewProtocolMutation = trpc.attendanceManagement.reviewProtocol.useMutation({
+    onSuccess: () => toast.success("Protocol briefing recorded as reviewed."),
+    onError: (error) => toast.error(error.message),
+  });
+  const saveDailyLogMutation = trpc.attendanceManagement.saveDailyLog.useMutation({
+    onSuccess: () => {
+      void utils.attendanceManagement.listDailyLogs.invalidate({ date: selectedDateKey });
+      setIsRecordOpen(false);
+      toast.success("Attendance record saved.");
+    },
+    onError: (error) => toast.error(error.message),
+  });
 
   const dailyColumns: DataColumn<AttendanceEntry>[] = [
     { id: "name", label: "Employee", sortable: true, sortValue: (row) => row.name, render: (row) => <div><p className="font-semibold text-ink">{row.name}</p><p className="mt-1 font-mono text-[9px] text-ink/35">{row.employeeId}</p></div> },
@@ -78,7 +173,7 @@ export function AttendanceManagement() {
     window.history.replaceState({}, "", url);
   };
 
-  const announceNewRecord = () => toast.info("New attendance event form is ready for API wiring.");
+  const announceNewRecord = () => setIsRecordOpen(true);
   const moveSelectedDate = (offset: number) => {
     const nextDate = new Date(selectedDate);
     nextDate.setDate(nextDate.getDate() + offset);
@@ -112,7 +207,8 @@ export function AttendanceManagement() {
   return <section className="space-y-5"><SectionHeader eyebrow="Attendance log / management" title="Presence & leave" description="Move between date-led attendance records, daily logs, shift controls, roster planning, leave approvals, and protocol templates." action={<div className="flex items-center gap-2"><button type="button" onClick={() => setIsShortcutsOpen(true)} aria-label="Open attendance keyboard shortcuts" className="inline-flex h-10 items-center gap-2 rounded-xl border border-line bg-white px-3 text-[10px] font-semibold text-ink/60 transition hover:border-ink/20 hover:text-ink"><Keyboard className="h-3.5 w-3.5 text-persimmon" /><span className="hidden sm:inline">Shortcuts</span><kbd className="rounded border border-line bg-fog px-1.5 py-0.5 font-mono text-[9px] text-ink/45">?</kbd></button><button type="button" onClick={announceNewRecord} aria-keyshortcuts="n" className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[11px] font-semibold text-white transition hover:bg-[#273B50]"><Plus className="h-3.5 w-3.5" /> New record</button></div>} />
     <div className="-mx-1 flex gap-1 overflow-x-auto pb-1">{tabs.map((tab, index) => <button key={tab} type="button" onClick={() => selectTab(tab)} title={`Shortcut: ${index + 1}`} aria-keyshortcuts={`${index + 1}`} className={`whitespace-nowrap rounded-xl px-3 py-2 text-[10px] font-semibold transition ${activeTab === tab ? "bg-ink text-white" : "text-ink/45 hover:bg-white hover:text-ink"}`}>{tab}</button>)}</div>
     <section className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white/80 px-3 py-2.5 shadow-card"><span className="mr-1 inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-ink/38"><Keyboard className="h-3 w-3 text-persimmon" /> Quick actions</span><button type="button" onClick={() => { selectTab("Attendance Log"); resetSelectedDate(); }} className="rounded-lg bg-fog px-2.5 py-1.5 text-[10px] font-semibold text-ink/65 transition hover:bg-mint hover:text-[#50715E]">Today’s register</button><button type="button" onClick={() => selectTab("Leave Management")} className="rounded-lg bg-fog px-2.5 py-1.5 text-[10px] font-semibold text-ink/65 transition hover:bg-butter hover:text-[#806A2E]">Review {pendingLeaveCount} pending leave</button><button type="button" onClick={() => selectTab("Shift Management")} className="rounded-lg bg-fog px-2.5 py-1.5 text-[10px] font-semibold text-ink/65 transition hover:bg-[#FCE8E4] hover:text-persimmon">Resolve {coverageGapCount} coverage gap{coverageGapCount === 1 ? "" : "s"}</button><button type="button" onClick={() => setIsShortcutsOpen(true)} className="ml-auto rounded-lg px-2.5 py-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-ink/42 transition hover:bg-fog hover:text-ink">All shortcuts <span className="ml-1 text-persimmon">?</span></button></section>
-    {activeTab === "Attendance Log" ? <AttendanceCalendarLog selectedDate={selectedDate} calendarMonth={calendarMonth} onDateSelect={setSelectedDate} onMonthChange={setCalendarMonth} /> : activeTab === "Daily Log" ? <DailyLogPanel query={query} onQueryChange={setQuery} rows={filteredAttendance} columns={dailyColumns} /> : activeTab === "Shift Management" ? <ShiftManagementPanel assignments={shiftAssignments} onAssignmentsChange={setShiftAssignments} /> : activeTab === "Shift Roster" ? <ShiftRosterPanel assignments={shiftAssignments} onOpenShiftManagement={() => selectTab("Shift Management")} /> : activeTab === "Leave Management" ? <LeaveManagementPanel leaveState={leaveState} onLeaveStateChange={setLeaveState} /> : <ShiftProtocolsPanel onOpenShiftManagement={() => selectTab("Shift Management")} />}
+    {activeTab === "Attendance Log" ? <AttendanceCalendarLog selectedDate={selectedDate} calendarMonth={calendarMonth} onDateSelect={setSelectedDate} onMonthChange={setCalendarMonth} persistedLogs={dailyLogsQuery.data?.map(toDailyAttendanceLog)} /> : activeTab === "Daily Log" ? <DailyLogPanel query={query} onQueryChange={setQuery} rows={filteredAttendance} columns={dailyColumns} /> : activeTab === "Shift Management" ? <ShiftManagementPanel assignments={shiftAssignments} onSaveAssignment={(draft) => saveShiftMutation.mutate({ ...draft, note: draft.note || undefined })} onRemoveAssignment={(employeeId, date) => removeShiftMutation.mutate({ employeeId, date })} /> : activeTab === "Shift Roster" ? <ShiftRosterPanel assignments={shiftAssignments} onOpenShiftManagement={() => selectTab("Shift Management")} /> : activeTab === "Leave Management" ? <LeaveManagementPanel applications={persistedLeaveApplications} leaveState={leaveState} onDecide={(requestId, status) => decideLeaveMutation.mutate({ requestId, status })} /> : <ShiftProtocolsPanel protocols={protocolsQuery.data?.map(toShiftProtocol) ?? shiftProtocols} onUpdateStatus={(protocolId, status) => updateProtocolMutation.mutate({ protocolId, status })} onReview={(protocolId) => reviewProtocolMutation.mutate({ protocolId })} onOpenShiftManagement={() => selectTab("Shift Management")} />}
+    <Dialog open={isRecordOpen} onOpenChange={setIsRecordOpen}><DialogContent className="border-line bg-fog p-0 sm:max-w-[560px]"><form onSubmit={(event) => { event.preventDefault(); saveDailyLogMutation.mutate({ ...recordDraft, date: selectedDateKey, checkIn: recordDraft.checkIn || undefined, checkOut: recordDraft.checkOut || undefined, duration: recordDraft.duration || undefined, note: recordDraft.note.trim() || undefined }); }}><DialogHeader className="border-b border-line px-6 py-5"><p className="font-mono text-[9px] uppercase tracking-[0.15em] text-ink/38">Attendance register</p><DialogTitle className="font-display text-[24px] tracking-[-0.05em] text-ink">Record daily attendance</DialogTitle><DialogDescription className="text-[11px] leading-relaxed text-ink/52">This entry is saved to the selected date: {formatSelectedDate(selectedDate)}.</DialogDescription></DialogHeader><div className="grid gap-4 px-6 py-5 sm:grid-cols-2"><label><span className="font-mono text-[9px] uppercase tracking-[0.12em] text-ink/42">Employee</span><select value={recordDraft.employeeId} onChange={(event) => setRecordDraft((current) => ({ ...current, employeeId: event.target.value }))} className={shiftSelectClass}>{employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name} · {employee.department}</option>)}</select></label><label><span className="font-mono text-[9px] uppercase tracking-[0.12em] text-ink/42">Status</span><select value={recordDraft.status} onChange={(event) => setRecordDraft((current) => ({ ...current, status: event.target.value as typeof current.status }))} className={shiftSelectClass}><option value="Present">Present</option><option value="Remote">Remote</option><option value="Late">Late</option><option value="On leave">On leave</option><option value="Absent">Absent</option></select></label><label><span className="font-mono text-[9px] uppercase tracking-[0.12em] text-ink/42">Work mode</span><select value={recordDraft.workMode} onChange={(event) => setRecordDraft((current) => ({ ...current, workMode: event.target.value as typeof current.workMode }))} className={shiftSelectClass}><option value="On-site">On-site</option><option value="Hybrid">Hybrid</option><option value="Remote">Remote</option></select></label><label><span className="font-mono text-[9px] uppercase tracking-[0.12em] text-ink/42">Clock in</span><input value={recordDraft.checkIn} onChange={(event) => setRecordDraft((current) => ({ ...current, checkIn: event.target.value }))} className={shiftSelectClass} /></label><label><span className="font-mono text-[9px] uppercase tracking-[0.12em] text-ink/42">Clock out</span><input value={recordDraft.checkOut} onChange={(event) => setRecordDraft((current) => ({ ...current, checkOut: event.target.value }))} className={shiftSelectClass} /></label><label><span className="font-mono text-[9px] uppercase tracking-[0.12em] text-ink/42">Duration</span><input value={recordDraft.duration} onChange={(event) => setRecordDraft((current) => ({ ...current, duration: event.target.value }))} className={shiftSelectClass} /></label><label className="sm:col-span-2"><span className="font-mono text-[9px] uppercase tracking-[0.12em] text-ink/42">Register note <span className="normal-case tracking-normal text-ink/30">(optional)</span></span><textarea value={recordDraft.note} onChange={(event) => setRecordDraft((current) => ({ ...current, note: event.target.value }))} rows={3} placeholder="Add a concise attendance note" className="mt-2 w-full resize-none rounded-xl border border-line bg-white px-3 py-2.5 text-[11px] outline-none transition focus:border-ink/30" /></label></div><DialogFooter className="border-t border-line px-6 py-4"><button type="button" onClick={() => setIsRecordOpen(false)} className="rounded-xl border border-line bg-white px-4 py-2.5 text-[11px] font-semibold text-ink/55">Cancel</button><button type="submit" disabled={saveDailyLogMutation.isPending} className="inline-flex items-center justify-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[11px] font-semibold text-white transition hover:bg-[#273B50] disabled:opacity-55"><Check className="h-3.5 w-3.5" /> {saveDailyLogMutation.isPending ? "Saving…" : "Save record"}</button></DialogFooter></form></DialogContent></Dialog>
     <Dialog open={isShortcutsOpen} onOpenChange={setIsShortcutsOpen}><DialogContent className="border-line bg-fog p-0 sm:max-w-[520px]"><DialogHeader className="border-b border-line px-6 py-5"><p className="font-mono text-[9px] uppercase tracking-[0.15em] text-ink/38">Faster attendance operations</p><DialogTitle className="font-display text-[24px] tracking-[-0.05em] text-ink">Keyboard shortcuts</DialogTitle><DialogDescription className="text-[11px] leading-relaxed text-ink/52">Shortcuts work outside text fields, selects, and text areas so ordinary data entry is never interrupted.</DialogDescription></DialogHeader><div className="space-y-2 px-6 py-5"><ShortcutRow keys="1–6" label="Move between attendance subtabs" /><ShortcutRow keys="N" label="Start a new attendance record" /><ShortcutRow keys="?" label="Open this shortcut guide" /><ShortcutRow keys="← / →" label="Previous or next date in Attendance Log" detail="Attendance Log only" /><ShortcutRow keys="G" label="Return to the default daily register" detail="Attendance Log only" /></div><DialogFooter className="border-t border-line px-6 py-4"><button type="button" onClick={() => setIsShortcutsOpen(false)} className="rounded-xl bg-ink px-4 py-2.5 text-[11px] font-semibold text-white transition hover:bg-[#273B50]">Done</button></DialogFooter></DialogContent></Dialog>
   </section>;
 }
@@ -123,9 +219,9 @@ function DailyLogPanel({ query, onQueryChange, rows, columns }: { query: string;
   return <div className="space-y-4"><div className="grid gap-3 sm:grid-cols-3"><MetricCard icon={<Clock3 className="h-4 w-4 text-persimmon" />} label="Present today" value="218" /><MetricCard icon={<CalendarDays className="h-4 w-4 text-[#50715E]" />} label="Open leave requests" value="03" /><MetricCard icon={<UsersRound className="h-4 w-4 text-[#50708E]" />} label="Attendance rate" value="87.9%" /></div><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="font-display text-[17px] font-semibold tracking-[-0.045em]">Daily log</h2><p className="mt-1 text-[11px] text-ink/42">Name, ID, log type, timestamp, work duration, and pay adjustments.</p></div><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Search attendance records" className="rounded-xl border border-line bg-white px-3 py-2.5 text-[11px] outline-none shadow-card focus:border-ink/30 sm:w-[250px]" /></div><DataTable rows={rows} columns={columns} getRowId={(row) => row.id} pageSize={5} emptyLabel="No attendance records match this search." /></div>;
 }
 
-function AttendanceCalendarLog({ selectedDate, calendarMonth, onDateSelect, onMonthChange }: { selectedDate: Date; calendarMonth: Date; onDateSelect: (date: Date) => void; onMonthChange: (date: Date) => void }) {
+function AttendanceCalendarLog({ selectedDate, calendarMonth, onDateSelect, onMonthChange, persistedLogs }: { selectedDate: Date; calendarMonth: Date; onDateSelect: (date: Date) => void; onMonthChange: (date: Date) => void; persistedLogs?: DailyAttendanceLog[] }) {
   const [query, setQuery] = useState("");
-  const logs = useMemo(() => getDailyAttendanceLogs(selectedDate, employees), [selectedDate]);
+  const logs = useMemo(() => persistedLogs ?? getDailyAttendanceLogs(selectedDate, employees), [persistedLogs, selectedDate]);
   const summary = useMemo(() => summarizeDailyAttendance(logs), [logs]);
   const filteredLogs = useMemo(() => logs.filter((log) => [log.name, log.employeeId, log.department, log.status].some((value) => value.toLowerCase().includes(query.toLowerCase()))), [logs, query]);
   const columns: DataColumn<DailyAttendanceLog>[] = [
@@ -162,7 +258,7 @@ const shiftToneClasses: Record<ShiftTemplate["tone"], string> = {
 
 const shiftSelectClass = "mt-2 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-[11px] text-ink outline-none transition focus:border-ink/30";
 
-function ShiftManagementPanel({ assignments, onAssignmentsChange }: { assignments: ShiftAssignment[]; onAssignmentsChange: React.Dispatch<React.SetStateAction<ShiftAssignment[]>> }) {
+function ShiftManagementPanel({ assignments, onSaveAssignment, onRemoveAssignment }: { assignments: ShiftAssignment[]; onSaveAssignment: (draft: ShiftAssignmentDraft) => void; onRemoveAssignment: (employeeId: string, date: string) => void }) {
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [draft, setDraft] = useState<ShiftAssignmentDraft>({ employeeId: employees[0].id, date: "2026-06-18", shiftId: "shift-flex", state: "Scheduled", note: "" });
   const summary = useMemo(() => getShiftAssignmentSummary(assignments, employees), [assignments]);
@@ -179,14 +275,14 @@ function ShiftManagementPanel({ assignments, onAssignmentsChange }: { assignment
   const saveAssignment = () => {
     const employee = employees.find((item) => item.id === draft.employeeId);
     const shift = shiftTemplates.find((item) => item.id === draft.shiftId);
-    onAssignmentsChange((current) => upsertShiftAssignment(current, { ...draft, note: draft.note.trim() || undefined }));
+    onSaveAssignment({ ...draft, note: draft.note.trim() });
     setIsEditorOpen(false);
     toast.success(`${employee?.name ?? "Employee"} is ${draft.state === "On leave" ? "marked on leave" : `scheduled for ${shift?.name ?? "the selected shift"}`}.`);
   };
 
   const removeAssignment = () => {
     const employee = employees.find((item) => item.id === draft.employeeId);
-    onAssignmentsChange((current) => removeShiftAssignment(current, draft.employeeId, draft.date));
+    onRemoveAssignment(draft.employeeId, draft.date);
     setIsEditorOpen(false);
     toast.info(`${employee?.name ?? "Employee"}'s shift was cleared.`);
   };
@@ -243,17 +339,16 @@ function ShiftRosterPanel({ assignments, onOpenShiftManagement }: { assignments:
       <aside className="space-y-4"><section className="rounded-2xl border border-line bg-white p-5 shadow-card"><p className="font-mono text-[9px] uppercase tracking-[0.15em] text-ink/38">Daily coverage scan</p><h3 className="mt-2 font-display text-[19px] font-semibold tracking-[-0.05em] text-ink">{selectedDay.day} staffing mix</h3><div className="mt-4 space-y-3">{coverage.map((item) => { const template = shiftTemplates.find((shift) => shift.id === item.shiftId); const tone = item.status === "Gap" ? "bg-[#FCE8E4] text-persimmon" : item.status === "Watch" ? "bg-butter text-[#806A2E]" : "bg-mint text-[#50715E]"; return <div key={item.shiftId} className="flex items-center justify-between gap-3"><div><p className="text-[11px] font-semibold text-ink">{template?.code} · {template?.name}</p><p className="mt-1 font-mono text-[9px] text-ink/38">{template?.timeRange}</p></div><span className={`rounded-full px-2 py-1 font-mono text-[9px] ${tone}`}>{item.assigned}/{item.required}</span></div>; })}</div></section><section className="rounded-2xl border border-dashed border-ink/16 bg-white p-5"><CalendarClock className="h-4 w-4 text-persimmon" /><h3 className="mt-4 font-display text-[16px] font-semibold tracking-[-0.04em] text-ink">Ready to adjust?</h3><p className="mt-2 text-[11px] leading-relaxed text-ink/48">Shift Management keeps the same weekly assignment state, so schedule adjustments are reflected when you return to this roster.</p><button type="button" onClick={onOpenShiftManagement} className="mt-4 text-[11px] font-semibold text-persimmon transition hover:text-[#D9533D]">Open Shift Management →</button></section></aside></div></div>;
 }
 
-function LeaveManagementPanel({ leaveState, onLeaveStateChange }: { leaveState: Record<string, LeaveApplication["status"]>; onLeaveStateChange: (updater: (current: Record<string, LeaveApplication["status"]>) => Record<string, LeaveApplication["status"]>) => void }) {
+function LeaveManagementPanel({ applications, leaveState, onDecide }: { applications: LeaveApplication[]; leaveState: Record<string, LeaveApplication["status"]>; onDecide: (requestId: string, status: Extract<LeaveApplication["status"], "Approved" | "Rejected">) => void }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<LeaveStatusFilter>("All");
   const [leaveType, setLeaveType] = useState("All");
-  const summary = useMemo(() => summarizeLeaveApplications(leaveApplications, leaveState), [leaveState]);
-  const requests = useMemo(() => filterLeaveApplications(leaveApplications, leaveState, query, status, leaveType), [leaveState, query, status, leaveType]);
-  const leaveTypes = useMemo(() => Array.from(new Set(leaveApplications.map((application) => application.leaveType))), []);
+  const summary = useMemo(() => summarizeLeaveApplications(applications, leaveState), [applications, leaveState]);
+  const requests = useMemo(() => filterLeaveApplications(applications, leaveState, query, status, leaveType), [applications, leaveState, query, status, leaveType]);
+  const leaveTypes = useMemo(() => Array.from(new Set(applications.map((application) => application.leaveType))), [applications]);
   const decide = (application: LeaveApplication, nextStatus: Extract<LeaveApplication["status"], "Approved" | "Rejected">) => {
     if ((leaveState[application.id] ?? application.status) !== "Pending") return;
-    onLeaveStateChange((current) => ({ ...current, [application.id]: nextStatus }));
-    toast.success(`${application.name}'s ${application.leaveType.toLowerCase()} was ${nextStatus.toLowerCase()}.`);
+    onDecide(application.id, nextStatus);
   };
   const columns: DataColumn<LeaveApplication>[] = [
     { id: "employee", label: "Employee", sortable: true, sortValue: (row) => row.name, render: (row) => <div className="flex items-center gap-2.5"><span className="grid h-7 w-7 place-items-center rounded-full bg-ink font-mono text-[9px] text-white">{row.name.split(" ").map((part) => part[0]).join("")}</span><div><p className="font-semibold text-ink">{row.name}</p><p className="mt-1 font-mono text-[9px] text-ink/35">{row.employeeId} · {row.schedule}</p></div></div> },
@@ -267,23 +362,20 @@ function LeaveManagementPanel({ leaveState, onLeaveStateChange }: { leaveState: 
     <section className="rounded-2xl border border-line bg-white p-5 shadow-card sm:p-6"><div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><p className="font-mono text-[9px] uppercase tracking-[0.15em] text-ink/38">Request register</p><h3 className="mt-2 font-display text-[20px] font-semibold tracking-[-0.05em] text-ink">Leave applications</h3><p className="mt-2 text-[11px] text-ink/48">Filter current requests, record a local review decision, and keep balances in view.</p></div><div className="flex flex-col gap-2 sm:flex-row"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search leave requests" className="rounded-xl border border-line bg-fog/45 px-3 py-2.5 text-[11px] outline-none transition focus:border-ink/30" /><select value={status} onChange={(event) => setStatus(event.target.value as LeaveStatusFilter)} className="rounded-xl border border-line bg-white px-3 py-2.5 text-[11px] text-ink outline-none focus:border-ink/30"><option value="All">All states</option><option value="Pending">Pending</option><option value="Approved">Approved</option><option value="Rejected">Rejected</option></select><select value={leaveType} onChange={(event) => setLeaveType(event.target.value)} className="rounded-xl border border-line bg-white px-3 py-2.5 text-[11px] text-ink outline-none focus:border-ink/30"><option value="All">All leave types</option>{leaveTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></div></div><div className="mt-5"><DataTable rows={requests} columns={columns} getRowId={(row) => row.id} pageSize={6} emptyLabel="No leave applications match these filters." /></div></section></div>;
 }
 
-function ShiftProtocolsPanel({ onOpenShiftManagement }: { onOpenShiftManagement: () => void }) {
+function ShiftProtocolsPanel({ protocols, onUpdateStatus, onReview, onOpenShiftManagement }: { protocols: ShiftProtocol[]; onUpdateStatus: (protocolId: string, status: ShiftProtocolStatus) => void; onReview: (protocolId: string) => void; onOpenShiftManagement: () => void }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<ShiftProtocolStatus | "All">("All");
   const [selectedId, setSelectedId] = useState(shiftProtocols[0].id);
-  const [protocolStates, setProtocolStates] = useState<Record<string, ShiftProtocolStatus>>(() => Object.fromEntries(shiftProtocols.map((protocol) => [protocol.id, protocol.status])));
   const [reviewedIds, setReviewedIds] = useState<string[]>([]);
-  const protocols = useMemo(() => shiftProtocols.map((protocol) => ({ ...protocol, status: protocolStates[protocol.id] ?? protocol.status })), [protocolStates]);
   const filteredProtocols = useMemo(() => filterShiftProtocols(protocols, query, status), [protocols, query, status]);
   const selected = protocols.find((protocol) => protocol.id === selectedId) ?? protocols[0];
   const toggleStatus = (protocol: ShiftProtocol) => {
     const nextStatus: ShiftProtocolStatus = protocol.status === "Active" ? "Draft" : "Active";
-    setProtocolStates((current) => ({ ...current, [protocol.id]: nextStatus }));
-    toast.success(`${protocol.name} is now ${nextStatus.toLowerCase()}.`);
+    onUpdateStatus(protocol.id, nextStatus);
   };
   const markReviewed = (protocol: ShiftProtocol) => {
     setReviewedIds((current) => current.includes(protocol.id) ? current : [...current, protocol.id]);
-    toast.success(`${protocol.code} briefing recorded as reviewed.`);
+    onReview(protocol.id);
   };
 
   return <div className="space-y-5"><section className="rounded-2xl bg-ink p-5 text-white shadow-card sm:p-6"><div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between"><div><p className="font-mono text-[9px] uppercase tracking-[0.16em] text-white/42">Shift protocol library</p><h2 className="mt-3 font-display text-[27px] font-semibold tracking-[-0.055em]">One operating rhythm.</h2><p className="mt-3 max-w-[560px] text-[12px] leading-relaxed text-white/56">Keep each shift’s coverage, grace period, and escalation path concise enough to run consistently across teams.</p></div><button type="button" onClick={() => toast.info("New protocol authoring is ready for backend wiring.")} className="inline-flex items-center justify-center gap-2 rounded-xl bg-persimmon px-4 py-2.5 text-[11px] font-semibold text-white transition hover:bg-[#D9533D]"><Plus className="h-3.5 w-3.5" /> New protocol</button></div><div className="mt-7 grid grid-cols-2 gap-2 sm:grid-cols-4"><AttendanceStat label="Active" value={`${protocols.filter((protocol) => protocol.status === "Active").length}`} /><AttendanceStat label="Drafts" value={`${protocols.filter((protocol) => protocol.status === "Draft").length}`} accent={protocols.some((protocol) => protocol.status === "Draft")} /><AttendanceStat label="Reviewed" value={`${reviewedIds.length}`} /><AttendanceStat label="Templates" value={`${protocols.length}`} /></div></section>

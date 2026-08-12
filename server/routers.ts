@@ -1,5 +1,6 @@
 import { COOKIE_NAME } from "@shared/const";
 import { employeeStatusRouter } from "./employeeStatusRouter";
+import { attendanceManagementRouter } from "./attendanceManagementRouter";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
@@ -18,6 +19,7 @@ export const appRouter = router({
     }),
   }),
   employeeStatus: employeeStatusRouter,
+  attendanceManagement: attendanceManagementRouter,
 });
 
 export type AppRouter = typeof appRouter;

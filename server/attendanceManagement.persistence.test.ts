@@ -1,0 +1,76 @@
+import { and, eq } from "drizzle-orm";
+import { afterAll, describe, expect, it } from "vitest";
+import { attendanceDailyRecords, attendanceLeaveRequests, attendanceProtocolReviews, attendanceShiftAssignments, employeeProfiles } from "../drizzle/schema";
+import { getDb } from "./db";
+import type { TrpcContext } from "./_core/context";
+import { appRouter } from "./routers";
+
+type AuthenticatedUser = NonNullable<TrpcContext["user"]>;
+
+const verificationUser: AuthenticatedUser = {
+  id: -2,
+  openId: "attendance-management-verification-admin",
+  email: "attendance.verification@example.com",
+  name: "Attendance Verification",
+  loginMethod: "test",
+  role: "admin",
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  lastSignedIn: new Date(),
+};
+
+const context: TrpcContext = { user: verificationUser, req: { protocol: "https", headers: {} } as TrpcContext["req"], res: {} as TrpcContext["res"] };
+let verificationEmployeeId: string | undefined;
+let verificationLeaveCode: string | undefined;
+
+afterAll(async () => {
+  if (!verificationEmployeeId) return;
+  const db = await getDb();
+  if (!db) return;
+  const [profile] = await db.select().from(employeeProfiles).where(eq(employeeProfiles.employeeCode, verificationEmployeeId)).limit(1);
+  if (!profile) return;
+  await db.delete(attendanceDailyRecords).where(eq(attendanceDailyRecords.recordCode, `ATT-20260707-${verificationEmployeeId}`));
+  await db.delete(attendanceShiftAssignments).where(and(eq(attendanceShiftAssignments.employeeProfileId, profile.id), eq(attendanceShiftAssignments.shiftDate, "2026-07-07")));
+  if (verificationLeaveCode) await db.delete(attendanceLeaveRequests).where(eq(attendanceLeaveRequests.requestCode, verificationLeaveCode));
+  await db.delete(attendanceProtocolReviews).where(eq(attendanceProtocolReviews.reviewedBy, verificationUser.name));
+});
+
+describe("Attendance Log/Management authenticated persistence", () => {
+  it("persists daily logs, leave review decisions, shift assignment changes, and protocol actions through the protected router", async () => {
+    const caller = appRouter.createCaller(context);
+    const dailyLogs = await caller.attendanceManagement.listDailyLogs({ date: "2026-06-18" });
+    expect(dailyLogs.length).toBeGreaterThanOrEqual(6);
+    verificationEmployeeId = dailyLogs[0]!.employeeId;
+
+    const savedLogs = await caller.attendanceManagement.saveDailyLog({ employeeId: verificationEmployeeId, date: "2026-07-07", status: "Remote", workMode: "Remote", checkIn: "08:51", checkOut: "17:58", duration: "09h 07m", note: "Controlled persistence verification." });
+    expect(savedLogs.find(log => log.employeeId === verificationEmployeeId)).toMatchObject({ status: "Remote", workMode: "Remote", note: "Controlled persistence verification." });
+
+    const db = await getDb();
+    expect(db).toBeDefined();
+    const [profile] = await db!.select().from(employeeProfiles).where(eq(employeeProfiles.employeeCode, verificationEmployeeId)).limit(1);
+    expect(profile).toBeDefined();
+    verificationLeaveCode = `LEAVE-VERIFY-${Date.now()}`;
+    await db!.insert(attendanceLeaveRequests).values({ requestCode: verificationLeaveCode, employeeProfileId: profile!.id, leaveType: "Verification leave", startDate: new Date("2026-07-08T00:00:00.000Z"), endDate: new Date("2026-07-08T00:00:00.000Z"), schedule: "Jul 08 · 1 day", remainingDays: 5, status: "pending", reason: "Controlled persistence verification." });
+    const leaveRequests = await caller.attendanceManagement.listLeaveRequests();
+    const pending = leaveRequests.find(request => request.id === verificationLeaveCode);
+    expect(pending).toBeDefined();
+    const approvedLeaves = await caller.attendanceManagement.decideLeave({ requestId: pending!.id, status: "Approved" });
+    expect(approvedLeaves.find(request => request.id === pending!.id)?.status).toBe("Approved");
+    const retryLeaves = await caller.attendanceManagement.decideLeave({ requestId: pending!.id, status: "Approved" });
+    expect(retryLeaves.find(request => request.id === pending!.id)?.status).toBe("Approved");
+
+    const shiftWorkspace = await caller.attendanceManagement.listShiftWorkspace();
+    const template = shiftWorkspace.templates[0]!;
+    const savedShifts = await caller.attendanceManagement.saveShiftAssignment({ employeeId: verificationEmployeeId, date: "2026-07-07", shiftId: template.id, state: "Scheduled", note: "Controlled verification shift." });
+    expect(savedShifts.assignments.find(assignment => assignment.employeeId === verificationEmployeeId && assignment.date === "2026-07-07")).toMatchObject({ shiftId: template.id, state: "Scheduled" });
+    const removedShifts = await caller.attendanceManagement.removeShiftAssignment({ employeeId: verificationEmployeeId, date: "2026-07-07" });
+    expect(removedShifts.assignments.some(assignment => assignment.employeeId === verificationEmployeeId && assignment.date === "2026-07-07")).toBe(false);
+
+    const protocols = await caller.attendanceManagement.listProtocols();
+    const protocol = protocols[0]!;
+    const updatedProtocols = await caller.attendanceManagement.updateProtocolStatus({ protocolId: protocol.id, status: "Draft" });
+    expect(updatedProtocols.find(item => item.id === protocol.id)?.status).toBe("Draft");
+    const review = await caller.attendanceManagement.reviewProtocol({ protocolId: protocol.id });
+    expect(review.protocolId).toBe(protocol.id);
+  }, 75_000);
+});

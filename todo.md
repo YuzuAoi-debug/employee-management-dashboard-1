@@ -44,3 +44,8 @@
 - [x] Add discoverable keyboard navigation and context-aware quick actions that avoid unnecessary clicks.
 - [x] Add regression coverage and validate Attendance Log/Management shortcuts on desktop and mobile.
 - [x] Save a checkpoint covering the Attendance Log/Management quality-of-life improvements.
+- [x] Audit the attendance, leave, roster, shift, and protocol frontend models to define the persisted backend contract.
+- [x] Add Attendance Log/Management tables, migrations, and authenticated tRPC procedures for its scoped workflows.
+- [x] Replace Attendance Log/Management mock actions with persisted tRPC queries and mutations while retaining the existing UX.
+- [x] Add backend persistence coverage, verify schema and protected flows, then run full validation.
+- [x] Save a checkpoint covering the completed Attendance Log/Management backend integration.
