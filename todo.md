@@ -35,3 +35,8 @@
 - [x] Build a responsive Shift Roster view with roster filtering, day-level staffing visibility, and useful roster actions.
 - [x] Add regression coverage and validate the finished Shift Roster subtab on desktop and mobile.
 - [x] Save a checkpoint covering the completed Shift Roster workflow.
+- [x] Review existing leave data, leave workflow controls, and shift template data for the two unfinished attendance subtabs.
+- [x] Build a responsive Leave Management dashboard with balances, request filtering, and local review actions.
+- [x] Build a responsive Shift Protocols library with search, template detail, and practical workflow actions.
+- [x] Add regression coverage and validate both completed subtabs on desktop and mobile.
+- [x] Save a checkpoint covering the completed Leave Management and Shift Protocols workflows.
