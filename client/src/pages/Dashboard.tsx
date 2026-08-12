@@ -20,6 +20,7 @@ import { startLogin } from "@/const";
 import { AttendanceManagement } from "@/pages/AttendanceManagement";
 import { DashboardOverview } from "@/pages/DashboardOverview";
 import { EmployeeDirectory } from "@/pages/EmployeeDirectory";
+import { PayrollManagement } from "@/pages/PayrollManagement";
 import { SectionWorkspace } from "@/pages/SectionWorkspace";
 
 export default function Dashboard() {
@@ -191,7 +192,8 @@ export default function Dashboard() {
             {activeSection === "Dashboard" && <DashboardOverview employees={employees} isEmployeesLoading={isEmployeesLoading} directorySearch={directorySearch} onDirectorySearchChange={setDirectorySearch} onNavigate={handleNavigation} onCreateEmployee={() => { setFormEmployee(null); setOverviewFormOpen(true); }} onOpenProfile={setSelectedEmployee} />}
             {activeSection === "Employee Status Management" && <div className="mx-auto max-w-[1500px]"><EmployeeDirectory employees={statusEmployees} isLoading={employeeStatusQuery.isLoading} errorMessage={employeeStatusError} requiresSignIn={requiresEmployeeStatusSignIn} onSignIn={startLogin} searchQuery={directorySearch} onSearchChange={setDirectorySearch} onOpenProfile={setSelectedEmployee} onSaveEmployee={handleSaveEmployee} onTransferEmployee={handleTransferEmployee} onPromoteEmployee={handlePromoteEmployee} workflowRequests={statusWorkflowRequests} decidingRequestIds={decidingRequestIds} onUpdateWorkflowStatus={handleUpdateWorkflowStatus} /></div>}
             {activeSection === "Attendance Log/Management" && <div className="mx-auto max-w-[1500px]"><AttendanceManagement /></div>}
-            {activeSection !== "Dashboard" && activeSection !== "Employee Status Management" && activeSection !== "Attendance Log/Management" && <div className="mx-auto max-w-[1500px]"><SectionWorkspace section={activeSection} /></div>}
+            {activeSection === "Payroll Management" && <div className="mx-auto max-w-[1500px]"><PayrollManagement /></div>}
+            {activeSection !== "Dashboard" && activeSection !== "Employee Status Management" && activeSection !== "Attendance Log/Management" && activeSection !== "Payroll Management" && <div className="mx-auto max-w-[1500px]"><SectionWorkspace section={activeSection} /></div>}
           </main>
         </div>
       </div>

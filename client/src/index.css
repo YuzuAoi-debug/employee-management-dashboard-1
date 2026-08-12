@@ -79,6 +79,23 @@ body { margin: 0; min-width: 320px; background: var(--fog); font-family: "DM San
 button, input { font: inherit; }
 button { cursor: pointer; }
 
+.field-input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: #ffffff;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.75rem;
+  color: var(--ink);
+  outline: none;
+  transition: border-color 160ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.field-input:focus {
+  border-color: var(--persimmon);
+  box-shadow: 0 0 0 3px rgba(240, 100, 73, 0.14);
+}
+
 @keyframes ledger-shimmer {
   0% { background-position: 120% 0; }
   100% { background-position: -20% 0; }
