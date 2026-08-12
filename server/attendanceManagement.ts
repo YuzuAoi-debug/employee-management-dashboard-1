@@ -161,11 +161,58 @@ export async function saveAttendanceDailyLog(input: { employeeId: string; date: 
   return listAttendanceDailyLogs(input.date);
 }
 
+export async function listAttendanceCalendarSummary(month: string) {
+  await ensureAttendanceSeeds();
+  const db = await requireDatabase();
+  const records = await db.select().from(attendanceDailyRecords);
+  const summaries = new Map<string, { logged: number; exceptions: number }>();
+
+  for (const record of records) {
+    if (!record.attendanceDate.startsWith(`${month}-`)) continue;
+    const current = summaries.get(record.attendanceDate) ?? { logged: 0, exceptions: 0 };
+    current.logged += 1;
+    if (record.status === "late" || record.status === "absent" || record.status === "on_leave") current.exceptions += 1;
+    summaries.set(record.attendanceDate, current);
+  }
+
+  return Array.from(summaries.entries())
+    .sort(([first], [second]) => first.localeCompare(second))
+    .map(([date, summary]) => ({ date, ...summary }));
+}
+
 export async function listAttendanceLeaveRequests() {
   await ensureAttendanceSeeds();
   const db = await requireDatabase();
   const rows = await db.select({ request: attendanceLeaveRequests, profile: employeeProfiles }).from(attendanceLeaveRequests).innerJoin(employeeProfiles, eq(attendanceLeaveRequests.employeeProfileId, employeeProfiles.id)).orderBy(asc(attendanceLeaveRequests.startDate));
   return rows.map(({ request, profile }) => ({ id: request.requestCode, employeeId: profile.employeeCode, employee: profile.name, department: profile.department, type: request.leaveType, schedule: request.schedule, remaining: request.remainingDays, status: leaveStatusToClient[request.status], reason: request.reason ?? "" }));
+}
+
+export async function createAttendanceLeaveRequest(input: { employeeId: string; type: string; startDate: string; endDate: string; remaining: number; reason?: string }) {
+  await ensureAttendanceSeeds();
+  const db = await requireDatabase();
+  const profile = await profileByCode(input.employeeId);
+  const startDate = toDate(input.startDate);
+  const endDate = toDate(input.endDate);
+  if (endDate < startDate) throw new Error("The leave end date must be on or after the start date");
+
+  const dayCount = Math.floor((endDate.getTime() - startDate.getTime()) / 86_400_000) + 1;
+  const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const schedule = `${dateFormat.format(startDate)}${input.startDate === input.endDate ? "" : `–${dateFormat.format(endDate)}`} · ${dayCount} day${dayCount === 1 ? "" : "s"}`;
+  const requestCode = `LEAVE-${nanoid(10).toUpperCase()}`;
+  await db.insert(attendanceLeaveRequests).values({
+    requestCode,
+    employeeProfileId: profile.id,
+    leaveType: input.type.trim(),
+    startDate,
+    endDate,
+    schedule,
+    remainingDays: input.remaining,
+    status: "pending",
+    reason: input.reason?.trim() || null,
+  });
+  const created = (await listAttendanceLeaveRequests()).find((request) => request.id === requestCode);
+  if (!created) throw new Error("Leave request could not be created");
+  return created;
 }
 
 export async function decideAttendanceLeaveRequest(requestId: string, status: Exclude<LeaveStatus, "Pending">, actor?: string | null) {
@@ -187,7 +234,14 @@ export async function listAttendanceShiftWorkspace() {
     db.select({ assignment: attendanceShiftAssignments, profile: employeeProfiles, template: attendanceShiftTemplates }).from(attendanceShiftAssignments).innerJoin(employeeProfiles, eq(attendanceShiftAssignments.employeeProfileId, employeeProfiles.id)).innerJoin(attendanceShiftTemplates, eq(attendanceShiftAssignments.shiftTemplateId, attendanceShiftTemplates.id)).orderBy(asc(attendanceShiftAssignments.shiftDate)),
   ]);
   return {
-    templates: templates.map(template => ({ id: template.templateCode, name: template.name, code: template.shortCode, time: template.timeRange, location: template.location, minimumStaff: template.minimumStaff, tone: template.tone })),
+    employees: (await db.select().from(employeeProfiles).orderBy(asc(employeeProfiles.name))).map((profile) => ({
+      id: profile.employeeCode,
+      name: profile.name,
+      initials: profile.name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase(),
+      department: profile.department,
+      workMode: workModeToClient[profile.workMode],
+    })),
+    templates: templates.map(template => ({ id: template.templateCode, name: template.name, code: template.shortCode, timeRange: template.timeRange, location: template.location, minimumStaff: template.minimumStaff, tone: template.tone })),
     assignments: assignments.map(({ assignment, profile, template }) => ({ id: assignment.assignmentCode, employeeId: profile.employeeCode, date: assignment.shiftDate, shiftId: template.templateCode, state: shiftStateToClient[assignment.state], note: assignment.note ?? "" })),
   };
 }

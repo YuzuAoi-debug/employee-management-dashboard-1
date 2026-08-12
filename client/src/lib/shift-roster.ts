@@ -8,14 +8,14 @@ export type DailyShiftRosterRow = {
   template?: ShiftTemplate;
 };
 
-export function getDailyShiftRoster(assignments: ShiftAssignment[], workforce: Employee[], date: string): DailyShiftRosterRow[] {
+export function getDailyShiftRoster(assignments: ShiftAssignment[], workforce: Employee[], date: string, templates = shiftTemplates): DailyShiftRosterRow[] {
   return workforce.map((employee) => {
     const assignment = getAssignment(assignments, employee.id, date);
     return {
       employee,
       assignment,
       state: assignment?.state ?? "Open",
-      template: shiftTemplates.find((template) => template.id === assignment?.shiftId),
+      template: templates.find((template) => template.id === assignment?.shiftId),
     };
   });
 }

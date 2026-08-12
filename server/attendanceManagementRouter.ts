@@ -1,8 +1,10 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
+  createAttendanceLeaveRequest,
   decideAttendanceLeaveRequest,
   createAttendanceShiftProtocol,
+  listAttendanceCalendarSummary,
   listAttendanceDailyLogs,
   listAttendanceLeaveRequests,
   listAttendanceShiftProtocols,
@@ -27,6 +29,9 @@ export const attendanceManagementRouter = router({
   listDailyLogs: protectedProcedure.input(z.object({ date: dateSchema })).query(async ({ input }) => {
     try { return await listAttendanceDailyLogs(input.date); } catch (error) { serviceError(error); }
   }),
+  listCalendarSummary: protectedProcedure.input(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/, "Use ISO month format YYYY-MM") })).query(async ({ input }) => {
+    try { return await listAttendanceCalendarSummary(input.month); } catch (error) { serviceError(error); }
+  }),
   listLeaveRequests: protectedProcedure.query(async () => {
     try { return await listAttendanceLeaveRequests(); } catch (error) { serviceError(error); }
   }),
@@ -50,6 +55,16 @@ export const attendanceManagementRouter = router({
   }),
   decideLeave: adminProcedure.input(z.object({ requestId: z.string().trim().min(1).max(48), status: z.enum(["Approved", "Rejected"]) })).mutation(async ({ input, ctx }) => {
     try { return await decideAttendanceLeaveRequest(input.requestId, input.status, ctx.user.name); } catch (error) { serviceError(error); }
+  }),
+  createLeave: adminProcedure.input(z.object({
+    employeeId: z.string().trim().min(1).max(48),
+    type: z.string().trim().min(3).max(120),
+    startDate: dateSchema,
+    endDate: dateSchema,
+    remaining: z.number().int().min(0).max(365),
+    reason: z.string().trim().max(2000).optional(),
+  })).mutation(async ({ input }) => {
+    try { return await createAttendanceLeaveRequest(input); } catch (error) { serviceError(error); }
   }),
   saveShiftAssignment: adminProcedure.input(z.object({
     employeeId: z.string().trim().min(1).max(48),

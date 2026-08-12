@@ -55,3 +55,8 @@
 - [x] Save a checkpoint covering the finalized Shift Protocols workflow.
 - [x] Replace the Shift Protocols mock fallback with explicit loading, error, and empty states for persisted protocol data.
 - [x] Add visible in-flight feedback for Shift Protocol review and status mutations.
+- [x] Audit every Attendance Log/Management subtab for remaining mock actions, missing persisted procedures, and incomplete error feedback.
+- [x] Complete backend persistence and frontend tRPC wiring for all identified attendance subtab gaps.
+- [x] Add authenticated regression coverage for every persisted attendance workflow and run type, test, and build validation.
+- [x] Replace the Leave Management authoring placeholder with a persisted create-leave dialog, validation, and mutation feedback.
+- [ ] Save a checkpoint covering the fully verified Attendance Log/Management backend.

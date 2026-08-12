@@ -101,8 +101,8 @@ export function getShiftCoverage(assignments: ShiftAssignment[], templates = shi
   }));
 }
 
-export function getShiftAssignmentSummary(assignments: ShiftAssignment[], workforce: Employee[]) {
-  const coverage = getShiftCoverage(assignments);
+export function getShiftAssignmentSummary(assignments: ShiftAssignment[], workforce: Pick<Employee, "id">[], templates = shiftTemplates) {
+  const coverage = getShiftCoverage(assignments, templates);
   return {
     scheduled: assignments.filter((assignment) => assignment.state === "Scheduled").length,
     onLeave: assignments.filter((assignment) => assignment.state === "On leave").length,

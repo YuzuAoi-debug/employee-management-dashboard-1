@@ -48,24 +48,33 @@ describe("Attendance Log/Management authenticated persistence", () => {
     expect(dailyLogs.length).toBeGreaterThanOrEqual(6);
     verificationEmployeeId = dailyLogs[0]!.employeeId;
 
+    const calendarSummary = await caller.attendanceManagement.listCalendarSummary({ month: "2026-06" });
+    expect(calendarSummary.some(day => day.date === "2026-06-18" && day.logged > 0)).toBe(true);
+
     const savedLogs = await caller.attendanceManagement.saveDailyLog({ employeeId: verificationEmployeeId, date: "2026-07-07", status: "Remote", workMode: "Remote", checkIn: "08:51", checkOut: "17:58", duration: "09h 07m", note: "Controlled persistence verification." });
     expect(savedLogs.find(log => log.employeeId === verificationEmployeeId)).toMatchObject({ status: "Remote", workMode: "Remote", note: "Controlled persistence verification." });
 
     const db = await getDb();
     expect(db).toBeDefined();
-    const [profile] = await db!.select().from(employeeProfiles).where(eq(employeeProfiles.employeeCode, verificationEmployeeId)).limit(1);
-    expect(profile).toBeDefined();
-    verificationLeaveCode = `LEAVE-VERIFY-${Date.now()}`;
-    await db!.insert(attendanceLeaveRequests).values({ requestCode: verificationLeaveCode, employeeProfileId: profile!.id, leaveType: "Verification leave", startDate: new Date("2026-07-08T00:00:00.000Z"), endDate: new Date("2026-07-08T00:00:00.000Z"), schedule: "Jul 08 · 1 day", remainingDays: 5, status: "pending", reason: "Controlled persistence verification." });
+    const createdLeave = await caller.attendanceManagement.createLeave({
+      employeeId: verificationEmployeeId,
+      type: "Verification leave",
+      startDate: "2026-07-08",
+      endDate: "2026-07-08",
+      remaining: 5,
+      reason: "Controlled persistence verification.",
+    });
+    verificationLeaveCode = createdLeave.id;
     const leaveRequests = await caller.attendanceManagement.listLeaveRequests();
-    const pending = leaveRequests.find(request => request.id === verificationLeaveCode);
-    expect(pending).toBeDefined();
+    const pending = leaveRequests.find(request => request.id === createdLeave.id);
+    expect(pending).toMatchObject({ employeeId: verificationEmployeeId, type: "Verification leave", status: "Pending" });
     const approvedLeaves = await caller.attendanceManagement.decideLeave({ requestId: pending!.id, status: "Approved" });
     expect(approvedLeaves.find(request => request.id === pending!.id)?.status).toBe("Approved");
     const retryLeaves = await caller.attendanceManagement.decideLeave({ requestId: pending!.id, status: "Approved" });
     expect(retryLeaves.find(request => request.id === pending!.id)?.status).toBe("Approved");
 
     const shiftWorkspace = await caller.attendanceManagement.listShiftWorkspace();
+    expect(shiftWorkspace.employees.some(person => person.id === verificationEmployeeId)).toBe(true);
     const template = shiftWorkspace.templates[0]!;
     const savedShifts = await caller.attendanceManagement.saveShiftAssignment({ employeeId: verificationEmployeeId, date: "2026-07-07", shiftId: template.id, state: "Scheduled", note: "Controlled verification shift." });
     expect(savedShifts.assignments.find(assignment => assignment.employeeId === verificationEmployeeId && assignment.date === "2026-07-07")).toMatchObject({ shiftId: template.id, state: "Scheduled" });
