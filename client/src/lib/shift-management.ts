@@ -89,6 +89,10 @@ export function upsertShiftAssignment(assignments: ShiftAssignment[], assignment
     : [...assignments, nextAssignment];
 }
 
+export function removeShiftAssignment(assignments: ShiftAssignment[], employeeId: string, date: string) {
+  return assignments.filter((assignment) => assignment.employeeId !== employeeId || assignment.date !== date);
+}
+
 export function getShiftCoverage(assignments: ShiftAssignment[], templates = shiftTemplates): ShiftCoverage[] {
   return shiftWeekdays.flatMap(({ date }) => templates.map((template) => {
     const assigned = assignments.filter((assignment) => assignment.date === date && assignment.shiftId === template.id && assignment.state === "Scheduled").length;
