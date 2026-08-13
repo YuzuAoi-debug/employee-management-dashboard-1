@@ -73,6 +73,6 @@
 - [x] Connect Payroll Management tabs to persisted queries and mutations with clear loading, error, and protected-access states.
 - [x] Add CSV exports for payroll runs and tax declarations with reliable column handling and download feedback.
 - [x] Add authenticated payroll persistence and CSV export regression coverage; validate desktop and mobile workflows.
-- [ ] Save a checkpoint covering Payroll Management backend persistence and CSV exports.
+- [x] Save a checkpoint covering Payroll Management backend persistence and CSV exports.
 - [x] Add and verify explicit Payroll Management loading and error states for persisted workspace queries and mutations.
 - [x] Add visible CSV export progress and completion/error feedback in Payroll Management, with focused regression coverage.
