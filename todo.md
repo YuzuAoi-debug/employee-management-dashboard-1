@@ -68,3 +68,11 @@
 - [x] Add stateful Payroll Management workflow regression coverage for structure creation, reassignment, posting, declaration verification, and salary-slip selection.
 - [x] Validate the remaining Payroll Management tabs on desktop and mobile: assignments, payroll entries, tax slabs, and tax declarations.
 - [x] Re-run the full type, test, and production-build validation after the interaction-level Payroll Management workflow coverage passes.
+- [x] Audit Payroll Management models and the existing backend persistence patterns for records, approvals, and salary slips.
+- [x] Add payroll database schema, migrations, and secured tRPC procedures for payroll records, approvals, salary slips, salary structures, assignments, and declarations.
+- [x] Connect Payroll Management tabs to persisted queries and mutations with clear loading, error, and protected-access states.
+- [x] Add CSV exports for payroll runs and tax declarations with reliable column handling and download feedback.
+- [x] Add authenticated payroll persistence and CSV export regression coverage; validate desktop and mobile workflows.
+- [ ] Save a checkpoint covering Payroll Management backend persistence and CSV exports.
+- [x] Add and verify explicit Payroll Management loading and error states for persisted workspace queries and mutations.
+- [x] Add visible CSV export progress and completion/error feedback in Payroll Management, with focused regression coverage.

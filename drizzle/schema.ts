@@ -263,3 +263,131 @@ export type AttendanceLeaveRequest = typeof attendanceLeaveRequests.$inferSelect
 export type AttendanceShiftTemplate = typeof attendanceShiftTemplates.$inferSelect;
 export type AttendanceShiftAssignment = typeof attendanceShiftAssignments.$inferSelect;
 export type AttendanceShiftProtocol = typeof attendanceShiftProtocols.$inferSelect;
+
+export const payrollSalaryStructures = mysqlTable(
+  "payrollSalaryStructures",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    structureCode: varchar("structureCode", { length: 48 }).notNull().unique(),
+    name: varchar("name", { length: 180 }).notNull(),
+    grade: varchar("grade", { length: 80 }).notNull(),
+    basePay: int("basePay").notNull(),
+    housingAllowance: int("housingAllowance").notNull().default(0),
+    transportAllowance: int("transportAllowance").notNull().default(0),
+    employerCost: int("employerCost").notNull(),
+    status: mysqlEnum("status", ["active", "draft"]).notNull().default("draft"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow().onUpdateNow(),
+  },
+  table => [index("payrollStructures_status_idx").on(table.status)],
+);
+
+export const payrollSalaryAssignments = mysqlTable(
+  "payrollSalaryAssignments",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    assignmentCode: varchar("assignmentCode", { length: 48 }).notNull().unique(),
+    employeeProfileId: int("employeeProfileId").notNull().references(() => employeeProfiles.id, { onDelete: "cascade" }),
+    salaryStructureId: int("salaryStructureId").notNull().references(() => payrollSalaryStructures.id, { onDelete: "restrict" }),
+    effectiveDate: timestamp("effectiveDate").notNull(),
+    currency: varchar("currency", { length: 8 }).notNull().default("USD"),
+    status: mysqlEnum("status", ["active", "superseded"]).notNull().default("active"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow().onUpdateNow(),
+  },
+  table => [index("payrollAssignments_employee_idx").on(table.employeeProfileId), index("payrollAssignments_status_idx").on(table.status)],
+);
+
+export const payrollRuns = mysqlTable(
+  "payrollRuns",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    runCode: varchar("runCode", { length: 48 }).notNull().unique(),
+    payPeriod: varchar("payPeriod", { length: 80 }).notNull(),
+    department: varchar("department", { length: 160 }).notNull(),
+    postingDate: timestamp("postingDate").notNull(),
+    attendanceRate: int("attendanceRate").notNull(),
+    employeeCount: int("employeeCount").notNull(),
+    totalEarnings: int("totalEarnings").notNull().default(0),
+    totalDeductions: int("totalDeductions").notNull().default(0),
+    status: mysqlEnum("status", ["draft", "ready", "posted"]).notNull().default("draft"),
+    createdBy: varchar("createdBy", { length: 160 }).notNull(),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow().onUpdateNow(),
+  },
+  table => [index("payrollRuns_status_idx").on(table.status), index("payrollRuns_posting_idx").on(table.postingDate)],
+);
+
+export const payrollRunApprovals = mysqlTable(
+  "payrollRunApprovals",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    approvalCode: varchar("approvalCode", { length: 48 }).notNull().unique(),
+    payrollRunId: int("payrollRunId").notNull().references(() => payrollRuns.id, { onDelete: "cascade" }),
+    status: mysqlEnum("status", ["pending", "approved", "rejected"]).notNull().default("pending"),
+    requestedBy: varchar("requestedBy", { length: 160 }).notNull(),
+    requestedAt: timestamp("requestedAt").notNull().defaultNow(),
+    decidedBy: varchar("decidedBy", { length: 160 }),
+    decidedAt: timestamp("decidedAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow().onUpdateNow(),
+  },
+  table => [index("payrollApprovals_run_idx").on(table.payrollRunId), index("payrollApprovals_status_idx").on(table.status)],
+);
+
+export const payrollSalarySlips = mysqlTable(
+  "payrollSalarySlips",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    slipCode: varchar("slipCode", { length: 48 }).notNull().unique(),
+    payrollRunId: int("payrollRunId").notNull().references(() => payrollRuns.id, { onDelete: "cascade" }),
+    employeeProfileId: int("employeeProfileId").notNull().references(() => employeeProfiles.id, { onDelete: "cascade" }),
+    basePay: int("basePay").notNull(),
+    allowances: int("allowances").notNull().default(0),
+    deductions: int("deductions").notNull().default(0),
+    netPay: int("netPay").notNull(),
+    attendanceDays: int("attendanceDays").notNull().default(0),
+    issuedAt: timestamp("issuedAt").notNull().defaultNow(),
+  },
+  table => [index("payrollSlips_run_idx").on(table.payrollRunId), index("payrollSlips_employee_idx").on(table.employeeProfileId)],
+);
+
+export const payrollTaxSlabs = mysqlTable(
+  "payrollTaxSlabs",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    slabCode: varchar("slabCode", { length: 48 }).notNull().unique(),
+    fiscalYear: varchar("fiscalYear", { length: 32 }).notNull(),
+    incomeRange: varchar("incomeRange", { length: 120 }).notNull(),
+    rate: int("rate").notNull(),
+    exemptionLimit: int("exemptionLimit").notNull().default(0),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  table => [index("payrollTaxSlabs_year_idx").on(table.fiscalYear)],
+);
+
+export const payrollTaxDeclarations = mysqlTable(
+  "payrollTaxDeclarations",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    declarationCode: varchar("declarationCode", { length: 48 }).notNull().unique(),
+    employeeProfileId: int("employeeProfileId").notNull().references(() => employeeProfiles.id, { onDelete: "cascade" }),
+    fiscalYear: varchar("fiscalYear", { length: 32 }).notNull(),
+    category: varchar("category", { length: 160 }).notNull(),
+    amount: int("amount").notNull(),
+    status: mysqlEnum("status", ["submitted", "verified", "needs_evidence"]).notNull().default("submitted"),
+    reviewedBy: varchar("reviewedBy", { length: 160 }),
+    reviewedAt: timestamp("reviewedAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow().onUpdateNow(),
+  },
+  table => [index("payrollDeclarations_employee_idx").on(table.employeeProfileId), index("payrollDeclarations_status_idx").on(table.status)],
+);
+
+export type PayrollSalaryStructure = typeof payrollSalaryStructures.$inferSelect;
+export type PayrollSalaryAssignment = typeof payrollSalaryAssignments.$inferSelect;
+export type PayrollRun = typeof payrollRuns.$inferSelect;
+export type PayrollRunApproval = typeof payrollRunApprovals.$inferSelect;
+export type PayrollSalarySlip = typeof payrollSalarySlips.$inferSelect;
+export type PayrollTaxSlab = typeof payrollTaxSlabs.$inferSelect;
+export type PayrollTaxDeclaration = typeof payrollTaxDeclarations.$inferSelect;
