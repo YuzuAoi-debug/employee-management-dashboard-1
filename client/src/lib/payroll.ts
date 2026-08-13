@@ -43,7 +43,13 @@ export type PayrollEntry = {
   totalEarnings: number;
   totalDeductions: number;
   status: "Draft" | "Ready" | "Posted";
+  approvalStatus?: "Pending" | "Approved" | "Rejected";
+  nextApprovalRole?: "people_finance" | "finance_controller" | null;
+  approvalTiers?: PayrollApprovalTier[];
 };
+
+export type PayrollApprovalTier = { tier: number; role: "people_finance" | "finance_controller"; status: "Pending" | "Approved" | "Rejected"; decidedBy: string | null; decidedAt: string | null };
+export type PayrollCloseAuditEvent = { id: string; runCode: string; eventType: string; tierLevel: number | null; title: string; detail: string; actorName: string; actorRole: "payroll_ops" | "people_finance" | "finance_controller" | "admin" | "user"; occurredAt: string };
 
 export type SalarySlip = {
   id: string;

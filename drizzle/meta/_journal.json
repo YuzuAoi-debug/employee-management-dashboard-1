@@ -29,6 +29,20 @@
       "when": 1786598142603,
       "tag": "0003_smooth_sunfire",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1786635325664,
+      "tag": "0004_early_thunderbolt_ross",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1786635707348,
+      "tag": "0005_burly_reavers",
+      "breakpoints": true
     }
   ]
 }

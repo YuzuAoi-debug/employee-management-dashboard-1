@@ -76,3 +76,9 @@
 - [x] Save a checkpoint covering Payroll Management backend persistence and CSV exports.
 - [x] Add and verify explicit Payroll Management loading and error states for persisted workspace queries and mutations.
 - [x] Add visible CSV export progress and completion/error feedback in Payroll Management, with focused regression coverage.
+- [x] Audit the existing payroll approval, user-role, and audit-event capabilities for tiered closing controls.
+- [x] Add payroll approval-tier and closing-audit persistence contracts with migration-safe schema changes.
+- [x] Add persisted user-to-payroll approver-role assignments so approval tiers are enforced from server-verified identities.
+- [x] Implement role-restricted, sequential payroll approval actions and a detailed closing audit timeline in Payroll Management.
+- [x] Add authorization and audit-timeline regression coverage; validate the tiered workflow on desktop and mobile.
+- [ ] Save a checkpoint covering the role-based payroll approvals and closing audit timeline.

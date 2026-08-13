@@ -16,7 +16,7 @@ export const users = mysqlTable("users", {
   name: text("name"),
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
-  role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+  role: mysqlEnum("role", ["user", "admin", "payroll_ops", "people_finance", "finance_controller"]).default("user").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -318,12 +318,28 @@ export const payrollRuns = mysqlTable(
   table => [index("payrollRuns_status_idx").on(table.status), index("payrollRuns_posting_idx").on(table.postingDate)],
 );
 
+export const payrollApproverRoleAssignments = mysqlTable(
+  "payrollApproverRoleAssignments",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    accountOpenId: varchar("accountOpenId", { length: 160 }).notNull().unique(),
+    displayName: varchar("displayName", { length: 160 }).notNull(),
+    payrollRole: mysqlEnum("payrollRole", ["payroll_ops", "people_finance", "finance_controller"]).notNull(),
+    active: int("active").notNull().default(1),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow().onUpdateNow(),
+  },
+  table => [index("payrollApproverRole_idx").on(table.payrollRole, table.active)],
+);
+
 export const payrollRunApprovals = mysqlTable(
   "payrollRunApprovals",
   {
     id: int("id").autoincrement().primaryKey(),
     approvalCode: varchar("approvalCode", { length: 48 }).notNull().unique(),
     payrollRunId: int("payrollRunId").notNull().references(() => payrollRuns.id, { onDelete: "cascade" }),
+    tierLevel: int("tierLevel").notNull().default(1),
+    requiredRole: mysqlEnum("requiredRole", ["people_finance", "finance_controller"]).notNull().default("people_finance"),
     status: mysqlEnum("status", ["pending", "approved", "rejected"]).notNull().default("pending"),
     requestedBy: varchar("requestedBy", { length: 160 }).notNull(),
     requestedAt: timestamp("requestedAt").notNull().defaultNow(),
@@ -332,7 +348,24 @@ export const payrollRunApprovals = mysqlTable(
     createdAt: timestamp("createdAt").notNull().defaultNow(),
     updatedAt: timestamp("updatedAt").notNull().defaultNow().onUpdateNow(),
   },
-  table => [index("payrollApprovals_run_idx").on(table.payrollRunId), index("payrollApprovals_status_idx").on(table.status)],
+  table => [index("payrollApprovals_run_idx").on(table.payrollRunId), index("payrollApprovals_status_idx").on(table.status), index("payrollApprovals_tier_idx").on(table.payrollRunId, table.tierLevel)],
+);
+
+export const payrollCloseAuditEvents = mysqlTable(
+  "payrollCloseAuditEvents",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    eventCode: varchar("eventCode", { length: 48 }).notNull().unique(),
+    payrollRunId: int("payrollRunId").notNull().references(() => payrollRuns.id, { onDelete: "cascade" }),
+    eventType: mysqlEnum("eventType", ["run_created", "approval_requested", "approval_approved", "approval_rejected", "run_posted", "salary_slips_issued"]).notNull(),
+    tierLevel: int("tierLevel"),
+    title: varchar("title", { length: 180 }).notNull(),
+    detail: varchar("detail", { length: 320 }).notNull(),
+    actorName: varchar("actorName", { length: 160 }).notNull(),
+    actorRole: varchar("actorRole", { length: 64 }).notNull(),
+    occurredAt: timestamp("occurredAt").notNull().defaultNow(),
+  },
+  table => [index("payrollCloseAudit_run_idx").on(table.payrollRunId), index("payrollCloseAudit_occurred_idx").on(table.occurredAt)],
 );
 
 export const payrollSalarySlips = mysqlTable(
@@ -388,6 +421,7 @@ export type PayrollSalaryStructure = typeof payrollSalaryStructures.$inferSelect
 export type PayrollSalaryAssignment = typeof payrollSalaryAssignments.$inferSelect;
 export type PayrollRun = typeof payrollRuns.$inferSelect;
 export type PayrollRunApproval = typeof payrollRunApprovals.$inferSelect;
+export type PayrollCloseAuditEvent = typeof payrollCloseAuditEvents.$inferSelect;
 export type PayrollSalarySlip = typeof payrollSalarySlips.$inferSelect;
 export type PayrollTaxSlab = typeof payrollTaxSlabs.$inferSelect;
 export type PayrollTaxDeclaration = typeof payrollTaxDeclarations.$inferSelect;
