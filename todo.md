@@ -82,3 +82,11 @@
 - [x] Implement role-restricted, sequential payroll approval actions and a detailed closing audit timeline in Payroll Management.
 - [x] Add authorization and audit-timeline regression coverage; validate the tiered workflow on desktop and mobile.
 - [x] Save a checkpoint covering the role-based payroll approvals and closing audit timeline.
+- [x] Audit persisted payroll timeline and employee-record data for complete PDF report coverage.
+- [x] Define formatted payroll-close audit and employee-record PDF report contracts with clear download feedback.
+- [x] Implement PDF export controls for payroll audit timelines and employee-specific approval records.
+- [x] Keep payroll PDF export actions directly visible within the mobile payroll tables.
+- [x] Add PDF export regression coverage and validate the generated report interactions on desktop and mobile.
+- [x] Add focused PDF export-action coverage for preparation, completion, failure, and disabled-state feedback.
+- [ ] Trigger payroll audit and employee-record export controls in the running workspace and verify the feedback flow before checkpointing (blocked: sandbox browser reaches the Manus sign-in page despite the enabled personal-browser connector).
+- [ ] Save a checkpoint covering Payroll Management PDF exports.
