@@ -81,4 +81,4 @@
 - [x] Add persisted user-to-payroll approver-role assignments so approval tiers are enforced from server-verified identities.
 - [x] Implement role-restricted, sequential payroll approval actions and a detailed closing audit timeline in Payroll Management.
 - [x] Add authorization and audit-timeline regression coverage; validate the tiered workflow on desktop and mobile.
-- [ ] Save a checkpoint covering the role-based payroll approvals and closing audit timeline.
+- [x] Save a checkpoint covering the role-based payroll approvals and closing audit timeline.
